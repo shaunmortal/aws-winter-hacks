@@ -77,7 +77,7 @@ The route is always calculated on the map. The AI only reads what people say or 
 
 | Ask in your own words | Walk with it |
 | --- | --- |
-| ![A typed question, the way to the Blood Bank on the 3D map, and the calls to AWS](docs/demo-ask.jpg) | ![Live guidance on a phone: in 6 m turn right, with the corridor in 3D](docs/demo-walk.jpg) |
+| ![The way to the Blood Bank on the 3D map, 20 m of it in the cold, and the calls to AWS](docs/demo-ask.jpg) | ![Live guidance on a phone: in 5 m take Lift A2 on your left, with the corridor in 3D](docs/demo-walk.jpg) |
 | "khoon kahan milega?" becomes the way to the Blood Bank, with the metres in the cold. | The phone counts steps and turns, and Amazon Polly reads each step aloud. |
 | **A wrong turn is caught** | **A closed lift, shared** |
 | ![The red sign: you are going the wrong way, turn around](docs/demo-wrong-way.jpg) | ![Two phones and the DynamoDB table: one reports the lift, the other gets a new way](docs/demo-closed-lift.jpg) |
