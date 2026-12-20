@@ -2,8 +2,8 @@
 <html lang="hi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1b2a33">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a121b">
   <meta name="description" content="Find your way inside the hospital, by the warm way.">
   <title>Wayfinder</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -12,18 +12,20 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="top">
-    <h1>Wayfinder</h1>
-    <button id="lang" type="button"></button>
-  </header>
+  <section id="stage">
+    <div id="map"></div>
+    <header class="top">
+      <h1>Wayfinder</h1>
+      <button id="lang" type="button"></button>
+    </header>
+    <div class="stage-foot">
+      <p id="caption" hidden><span id="caption-place"></span><span id="caption-text"></span></p>
+      <button id="walk" class="primary" type="button" hidden></button>
+    </div>
+  </section>
 
   <main>
     <section class="panel">
-      <label class="field">
-        <span data-t="from"></span>
-        <select id="from"></select>
-      </label>
-
       <form id="ask" class="field">
         <label for="query" data-t="where"></label>
         <div class="row">
@@ -31,6 +33,7 @@
           <button class="primary" type="submit" data-t="go"></button>
         </div>
       </form>
+      <p id="status" role="status"></p>
 
       <div class="row wrap">
         <button id="mic" type="button" aria-pressed="false"></button>
@@ -44,21 +47,23 @@
         </label>
       </div>
 
+      <label class="field">
+        <span data-t="from"></span>
+        <select id="from"></select>
+      </label>
+
       <h2 data-t="quick"></h2>
       <div id="quick" class="row wrap"></div>
       <h2 data-t="warmPlaces"></h2>
       <div id="warm-places" class="row wrap"></div>
     </section>
 
-    <p id="status" role="status"></p>
-
     <section class="panel">
+      <p id="summary"></p>
       <div class="row wrap">
         <label class="switch"><input id="warm" type="checkbox"><span data-t="warm"></span></label>
         <label class="switch"><input id="step-free" type="checkbox"><span data-t="stepFree"></span></label>
       </div>
-      <p id="summary"></p>
-      <div id="map"></div>
       <p class="legend">
         <span class="key key-warm" data-t="keyWarm"></span>
         <span class="key key-cold" data-t="keyCold"></span>

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { gunzipSync } from 'node:zlib'
 import { createApp } from '../api/app.js'
 import { buildRequest, readAnswer } from '../api/understand.js'
 
@@ -71,4 +72,14 @@ test('serves app files and nothing outside the public folder', async () => {
   assert.equal((await call('GET', '/../package.json')).status, 404)
   assert.equal((await call('GET', '/%2e%2e/package.json')).status, 404)
   assert.equal((await call('GET', '/missing.js')).status, 404)
+})
+
+test('sends files compressed to browsers that accept it', async () => {
+  const response = await createApp(fakeAws())({
+    rawPath: '/route.js',
+    requestContext: { http: { method: 'GET' } },
+    headers: { 'accept-encoding': 'gzip, br' },
+  })
+  assert.equal(response.headers['content-encoding'], 'gzip')
+  assert.match(gunzipSync(Buffer.from(response.body, 'base64')).toString(), /findRoute/)
 })

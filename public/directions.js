@@ -65,7 +65,7 @@ const describe = (leg, t) => {
   return t[leg.turn](Math.round(leg.metres)) + until + cold
 }
 
-/** Turns a route path into steps: [{ text, placeId }]. */
+/** Turns a route path into steps: [{ text, placeId, isCold }]. */
 export function directions({ places, links }, path, lang = 'hi') {
   const t = TEXT[lang]
   const placeById = new Map(places.map((p) => [p.id, p]))
@@ -82,8 +82,10 @@ export function directions({ places, links }, path, lang = 'hi') {
 
   const [first, last] = [placeById.get(path[0]), placeById.get(path.at(-1))]
   return [
-    { text: t.start(t.name(first)), placeId: first.id },
-    ...legs.map((leg) => ({ text: describe(leg, t), placeId: leg.to.id })),
+    { text: t.start(t.name(first)), placeId: first.id, isCold: legs[0]?.type === 'outdoor' },
+    ...legs.map((leg) => ({
+      text: describe(leg, t), placeId: leg.to.id, isCold: leg.type === 'outdoor',
+    })),
     { text: t.arrive(t.name(last)), placeId: last.id },
   ]
 }

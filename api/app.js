@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { BUILDING } from '../public/building.js'
 import { linkKey } from '../public/route.js'
 
@@ -87,13 +88,20 @@ const createRoutes = (aws) => ({
   },
 })
 
-const serveFile = async (path) => {
+const serveFile = async (path, acceptsGzip) => {
   const file = resolve(PUBLIC_DIR, `.${path === '/' ? '/index.html' : path}`)
   const type = CONTENT_TYPES[extname(file)]
   if (!type || !file.startsWith(PUBLIC_DIR + sep)) return fail(404, 'Not found')
   try {
-    const body = await readFile(file, 'utf8')
-    return { statusCode: 200, headers: { 'content-type': type, 'cache-control': 'no-cache' }, body }
+    const body = await readFile(file)
+    const headers = { 'content-type': type, 'cache-control': 'no-cache', vary: 'accept-encoding' }
+    if (!acceptsGzip) return { statusCode: 200, headers, body: body.toString() }
+    return {
+      statusCode: 200,
+      headers: { ...headers, 'content-encoding': 'gzip' },
+      isBase64Encoded: true,
+      body: gzipSync(body).toString('base64'),
+    }
   } catch (error) {
     if (error.code === 'ENOENT') return fail(404, 'Not found')
     throw error
@@ -110,7 +118,8 @@ export const createApp = (aws) => {
       if (Object.hasOwn(routes, route)) {
         return ok(await routes[route](method === 'POST' ? parseBody(event) : {}))
       }
-      return method === 'GET' ? await serveFile(event.rawPath) : fail(404, 'Not found')
+      if (method !== 'GET') return fail(404, 'Not found')
+      return await serveFile(event.rawPath, /\bgzip\b/.test(event.headers?.['accept-encoding']))
     } catch (error) {
       if (error instanceof BadRequest) return fail(400, error.message)
       console.error(route, error)

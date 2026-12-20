@@ -3,9 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "files": ["api", "public"],
+  "files": [
+    "api",
+    "public"
+  ],
   "scripts": {
     "dev": "node test/dev-server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "vendor": "esbuild scripts/three-entry.js --bundle --minify --format=esm --legal-comments=eof --outfile=public/vendor/three.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
   }
 }

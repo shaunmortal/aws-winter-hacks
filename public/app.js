@@ -26,11 +26,13 @@ let state = {
   warm: true,
   stepFree: false,
   step: 0,
+  isWalking: false,
   status: '',
   serverBlocked: [],
   myBlocked: [],
 }
 let recording = null
+let view3d = null
 
 const t = () => STRINGS[state.lang]
 const nameOf = (place) => (state.lang === 'hi' ? place.hi : place.name)
@@ -181,6 +183,53 @@ const renderForm = () => {
   $('warm-places').replaceChildren(...placeButtons(warmPlaces))
 }
 
+// Where in the path the walk to the current step begins.
+const nodeBeforeStep = (path, steps) => Math.max(0, path.indexOf(steps[state.step - 1]?.placeId))
+
+const moveToStep = (step, path, steps) => {
+  update({ step })
+  if (state.isWalking) view3d.startWalk(nodeBeforeStep(path, steps))
+}
+
+// The 3D walk has reached a place, so the list moves on to the step that follows it.
+const followWalk = (node) => {
+  const { path } = planRoute()
+  const steps = directions(BUILDING, path, state.lang)
+  const next = steps.findIndex(({ placeId }, i) => i > 0 && path.indexOf(placeId) > node)
+  update({ step: next === -1 ? steps.length - 1 : next })
+}
+
+const renderStage = (route, steps) => {
+  const names = { from: nameOf(placeById.get(state.from)), to: state.to && nameOf(placeById.get(state.to)) }
+  if (view3d?.setRoute(route?.path ?? [], names)) state = { ...state, isWalking: false }
+  if (!view3d) {
+    drawMap($('map'), BUILDING, {
+      path: route?.path ?? [],
+      from: state.from,
+      to: state.to,
+      here: steps[state.step]?.placeId ?? state.from,
+      nameOf,
+      label: summaryText(route),
+    })
+  }
+
+  const current = steps[state.step]
+  document.body.classList.toggle('walking', state.isWalking)
+  $('walk').hidden = !view3d || steps.length < 3
+  $('walk').textContent = state.isWalking ? t().showMap : t().walk
+  $('walk').onclick = () => {
+    const isWalking = !state.isWalking
+    const step = isWalking && state.step === steps.length - 1 ? 0 : state.step
+    update({ isWalking, step })
+    if (isWalking) view3d.startWalk(nodeBeforeStep(route.path, steps))
+    else view3d.showMap()
+  }
+  $('caption').hidden = !state.isWalking
+  $('caption').classList.toggle('is-cold', Boolean(current?.isCold))
+  $('caption-place').textContent = current?.isCold ? t().keyCold : t().keyWarm
+  $('caption-text').textContent = current?.text ?? ''
+}
+
 const renderGuide = (route, steps) => {
   $('guide').hidden = !route
   if (!route) return
@@ -191,12 +240,12 @@ const renderGuide = (route, steps) => {
     return item
   }))
   const { placeId, text } = steps[state.step]
-  const isWalking = state.step > 0 && state.step < steps.length - 1
+  const isOnTheWay = state.step > 0 && state.step < steps.length - 1
   $('previous').disabled = state.step === 0
   $('next').disabled = state.step === steps.length - 1
-  $('blocked').disabled = !isWalking
-  $('previous').onclick = () => update({ step: state.step - 1 })
-  $('next').onclick = () => update({ step: state.step + 1 })
+  $('blocked').disabled = !isOnTheWay
+  $('previous').onclick = () => moveToStep(state.step - 1, route.path, steps)
+  $('next').onclick = () => moveToStep(state.step + 1, route.path, steps)
   $('speak').onclick = () => speak(text)
   $('blocked').onclick = () => reportBlocked(route.path, placeId)
 
@@ -219,18 +268,26 @@ function render() {
   const route = planRoute()
   const steps = route ? directions(BUILDING, route.path, state.lang) : []
   renderForm()
+  renderStage(route, steps)
   renderGuide(route, steps)
   $('status').textContent = state.status
   $('summary').textContent = summaryText(route)
   $('clear-blocked').hidden = state.myBlocked.length === 0
-  drawMap($('map'), BUILDING, {
-    path: route?.path ?? [],
-    from: state.from,
-    to: state.to,
-    here: steps[state.step]?.placeId ?? state.from,
-    nameOf,
-    label: summaryText(route),
-  })
+}
+
+// The form works at once. The 3D view takes its place when it has loaded.
+const open3d = async () => {
+  try {
+    const { createScene } = await import('./scene.js')
+    const stage = document.createElement('div')
+    stage.style.cssText = 'position:absolute;inset:0'
+    $('map').append(stage)
+    view3d = createScene(stage, BUILDING, { onNode: followWalk })
+    $('map').replaceChildren(stage)
+  } catch (error) {
+    console.warn('No 3D on this device, showing the flat map:', error.message)
+  }
+  render()
 }
 
 $('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '' })
@@ -252,6 +309,7 @@ document.querySelectorAll('input[type=file]').forEach((input) => {
 })
 
 render()
+open3d()
 refreshReports()
 setInterval(refreshReports, REPORTS_REFRESH_MS)
 navigator.serviceWorker?.register('sw.js')
