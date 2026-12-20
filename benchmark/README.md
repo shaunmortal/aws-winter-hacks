@@ -1,8 +1,8 @@
-# Is the problem real, and does Wayfinder help?
+# 📈 Is the problem real, and does Wayfinder help?
 
 Every number here can be checked: it has a source, or a script in this folder that prints it. What is simulated is called simulated. Measured on 20 December 2026.
 
-## 1. The problem, from published sources
+## 📰 1. The problem, from published sources
 
 | What was found | Where | Source |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ We looked for cases where somebody died because the way was not found, and found
 
 We found no study that measured an indoor navigation app against signs with real patients in India. So we started our own small test.
 
-## 2. A test with real people
+## 👥 2. A test with real people
 
 **Take part, about 3 minutes:** `/trial.html` · **Results so far:** `/trial.html?results`
 
@@ -40,7 +40,7 @@ Everybody looks for two rooms in the same 3D hospital, once with the signs on th
 
 Limits: friends on a screen are not patients in a hospital. Nobody can ask a guard for the way, which most people do in real life. Nothing stops a person from taking part twice, or from sending made-up results to the open address.
 
-## 3. Does it understand patients?
+## 💬 3. Does it understand patients?
 
 `node benchmark/search.js`: 120 sentences in Hindi with dialects, Hinglish and English, such as "जे आग से जर जाला, ओकरा के जहाँ भरती रखल जाला, ऊ वार्ड कहाँ बा?".
 
@@ -56,7 +56,7 @@ The first run showed a real danger: without internet, the app guessed and sent *
 
 Limits: an AI wrote the sentences, knowing the names of the departments but not the app's word lists, and a second one agreed with the right answers without seeing them (one sentence was narrowed). Claude answered; with Amazon Bedrock the number can differ. Real patients will say things nobody thought of.
 
-## 4. Does the guidance hold with the sensors of a cheap phone?
+## 📡 4. Does the guidance hold with the sensors of a cheap phone?
 
 `node benchmark/guidance.js`: 880 **simulated** walks, 89 km, through the app's real guidance code. The phone misses 3 % of the steps, counts 1 % twice, its compass shakes by 8° and drifts, and people's strides differ by 10 %.
 
@@ -71,7 +71,7 @@ The first run showed what went wrong: people with long or short strides were los
 
 Limits: the sensor errors are our guesses, not measurements. Somebody who walks straight past a corner after a long corridor hears it late, after about 11 m, because the app first takes it for short steps.
 
-## 5. How much do the routes save?
+## 💰 5. How much do the routes save?
 
 `node benchmark/routes.js`: every trip between the 45 named places, calculated exactly. The comparison is somebody who knows the whole hospital by heart, but not that a lift is closed.
 
