@@ -11,6 +11,8 @@
 ![Claude](https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=anthropic&logoColor=white)
 ![Winter Hacks](https://img.shields.io/badge/Winter_Hacks-2026-blueviolet?style=for-the-badge)
 
+[![Demo video](https://img.shields.io/badge/▶_Watch_the_demo-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/6_X4fDrTCZ0)
+
 </div>
 
 Find your way inside a big hospital, by the shortest way or by the warm one, and around a lift that is out of order.
