@@ -1,93 +1,131 @@
-// The 3D view. Three ways of looking: the whole hospital, the floors opened up with the route,
-// and walking the route at eye level.
+// The 3D view. One floor at a time, opened from above, or a walk along the route at eye level.
 import {
-  ACESFilmicToneMapping, Color, DirectionalLight, EffectComposer, FogExp2, HalfFloatType,
-  HemisphereLight, MathUtils, OrbitControls, OutputPass, PerspectiveCamera, PMREMGenerator,
-  PointLight, RenderPass, RoomEnvironment, Scene, UnrealBloomPass, Vector2, Vector3, WebGLRenderer,
-  WebGLRenderTarget,
+  Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, NeutralToneMapping, OrbitControls,
+  PerspectiveCamera, PMREMGenerator, RoomEnvironment, Scene, Vector3, WebGLRenderer,
 } from './vendor/three.js'
-import { createBuilding, createLiftCabin } from './scene-building.js'
+import { BLOCKS, CELL, entryOf, roomOf, spacesOn } from './floor-plan.js'
+import { createBuilding, createLiftCabin, LOW_WALL } from './scene-building.js'
+import { createLabels } from './scene-labels.js'
 import { createOutdoors } from './scene-outdoors.js'
-import { createRouteLight } from './scene-route.js'
-import { createWalk, STOREY, walkPoints } from './walk-path.js'
+import { createRoute } from './scene-route.js'
+import { createWalk, LIFT_DEPTH, STOREY, walkPoints } from './walk-path.js'
 
 const EYE_HEIGHT = 1.65
 const WALK_SPEED = 6.5
 const LIFT_SPEED = 2.4
 const LOOK_AHEAD = 5
-const STOP_BEFORE_END = 5 // so the sign and the light at the destination stay in view
-const MAX_PIXEL_RATIO = 1.5
+const STOP_BEFORE_END = 5 // so the sign and the pin at the destination stay in view
+const PREVIEW_STEP_BACK = 4.5
+const PREVIEW_WIDTH = 640
+const MAX_PIXEL_RATIO = 2
 const SLOW_FRAME_SECONDS = 1 / 32
 const FRAMES_PER_CHECK = 50
-const NIGHT = '#15212d'
+const SKY = '#dde7ee'
+const FLOORS = [0, 1, 2]
+const LIFT_OFF = 70 // how far upper floors fly up when a lower floor is opened
 
-// storey: height between floors. open: 0 is a closed building, 1 has its roofs off and walls cut.
-const VIEWS = {
-  outside: { storey: STOREY, open: 0, fog: 0.0085, fov: 40, width: 0.5 },
-  opened: { storey: 12, open: 1, fog: 0.0034, fov: 36, width: 0.95 },
-  walk: { storey: STOREY, open: 0, fog: 0.011, fov: 68, width: 0.08 },
-}
-const OUTDOOR_WALK_FOG = 0.034
-const CUT_WALL_HEIGHT = 0.26
+const CAMERA_FROM = { '2d': new Vector3(0, 1, 0.01), '3d': new Vector3(-0.07, 1, 0.78).normalize() }
+// In the lift people turn round to the door. Slightly sideways, so the turn has a direction.
+const LIFT_DOOR = new Vector3(0.12, 0, 1).normalize()
+const FOV = { map: 32, walk: 68 }
+const FOG = { map: 0.0012, indoors: 0.004, outdoors: 0.03 }
+const ROUTE_WIDTH = { map: 1.15, walk: 0.5 }
+// The part of the picture that tabs and buttons do not cover, from -1 to 1.
+const FREE_AREA = { x: 0.86, top: 0.76, bottom: -0.82 }
+const PADDING = { step: 11, route: 4, floor: 1 }
+const ZOOM_LIMITS = { min: 14, max: 230 }
+const OUTDOOR_LABEL_HEIGHT = { 'main-gate': 6.8, 'rain-basera': 4.6 }
+const LABEL_RANK = { to: 0, here: 1, emergency: 2, clinic: 3, service: 3, warmth: 3, gate: 4, shaft: 5 }
 
 const createRenderer = (container) => {
-  const renderer = new WebGLRenderer({ powerPreference: 'high-performance' })
-  renderer.toneMapping = ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.12
+  const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  renderer.toneMapping = NeutralToneMapping
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.autoUpdate = false // nothing moves most of the time
   container.append(renderer.domElement)
   return renderer
 }
 
 const createWorld = (renderer, map) => {
   const scene = new Scene()
-  scene.background = new Color(NIGHT)
-  scene.fog = new FogExp2(NIGHT, VIEWS.outside.fog)
+  scene.background = new Color(SKY)
+  scene.fog = new FogExp2(SKY, FOG.map)
   const generator = new PMREMGenerator(renderer)
   scene.environment = generator.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.3
+  scene.environmentIntensity = 0.4
   generator.dispose()
 
-  const moon = new DirectionalLight('#9dbbe0', 0.75)
-  moon.position.set(-60, 80, 30)
-  const torch = new PointLight('#ffd2a0', 0, 18, 1.6)
-  scene.add(new HemisphereLight('#7f9ab8', '#2c2016', 0.55), moon, torch)
+  const sun = new DirectionalLight('#fff0d8', 2.5)
+  sun.position.set(-55, 85, 35)
+  sun.target.position.set(0, 0, -15)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(4096, 4096)
+  Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 75, bottom: -75, near: 10, far: 240 })
+  sun.shadow.normalBias = 0.06
+  scene.add(new HemisphereLight('#eef5fb', '#b5ad98', 1.5), sun, sun.target)
 
   const building = createBuilding(map)
-  const outdoors = createOutdoors()
-  const route = createRouteLight()
+  const outdoors = createOutdoors(map)
+  const route = createRoute()
   const cabin = createLiftCabin(building.materials)
   cabin.visible = false
   scene.add(...building.floors.map((f) => f.group), outdoors.group, route.group, cabin)
-  return { scene, building, outdoors, route, cabin, torch }
+  return { scene, building, outdoors, route, cabin }
 }
 
-/** Throws when the browser has no WebGL, so the caller can fall back to the flat map. */
-export const createScene = (container, map, { onNode }) => {
+const labelsFor = (map, { floor, to, nameOf, texts }, here, end) => {
+  const base = floor * STOREY
+  const places = map.places.filter((p) => p.floor === floor && p.kind !== 'junction').map((p) => {
+    const room = roomOf(p.id)
+    const isEnd = p.id === to
+    const spot = isEnd && end ? end : { x: room ? (room.x0 + room.x1) / 2 : p.x, z: room ? (room.z0 + room.z1) / 2 : p.z }
+    const height = isEnd && end ? 4.4 : OUTDOOR_LABEL_HEIGHT[p.id] ?? LOW_WALL + 0.5
+    return {
+      id: p.id, text: nameOf(p), kind: isEnd ? 'to' : p.kind, x: spot.x, z: spot.z, y: base + height,
+      rank: isEnd ? LABEL_RANK.to : LABEL_RANK[p.kind],
+    }
+  })
+  const shafts = spacesOn(floor).filter((s) => s.type === 'lift' || s.type === 'stairs').map((s) => ({
+    text: texts[s.type], kind: 'shaft', rank: LABEL_RANK.shaft,
+    x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, y: base + LOW_WALL,
+  }))
+  const isHere = here && here.level === floor
+  const you = isHere
+    ? [{ text: texts.here, kind: 'here', rank: LABEL_RANK.here, x: here.x, z: here.z, y: base + 1.3 }] : []
+  return [...places, ...shafts, ...you]
+}
+
+/**
+ * Throws when the browser has no WebGL, so the caller can fall back to the flat map.
+ * onNode(node): the walk has reached a place of the path. onPick(id): a room name was tapped.
+ * covers: page elements that lie over the map.
+ */
+export const createScene = (container, map, { onNode, onPick, covers }) => {
   const renderer = createRenderer(container)
-  const world = createWorld(renderer, map)
-  const { scene, building, outdoors, route, cabin, torch } = world
-  const camera = new PerspectiveCamera(VIEWS.outside.fov, 1, 0.1, 500)
+  const { scene, building, outdoors, route, cabin } = createWorld(renderer, map)
+  const labels = createLabels(container, { onPick, covers })
+  const camera = new PerspectiveCamera(FOV.map, 1, 0.1, 700)
   const controls = new OrbitControls(camera, renderer.domElement)
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   Object.assign(controls, {
-    enableDamping: true, enablePan: false, maxPolarAngle: 1.5, minDistance: 25, maxDistance: 260,
-    autoRotate: !calm, autoRotateSpeed: 0.35,
+    enableDamping: true, screenSpacePanning: false, maxPolarAngle: 1.25,
+    minDistance: ZOOM_LIMITS.min, maxDistance: ZOOM_LIMITS.max,
+    // As on any other map: one finger or the left button moves it, two fingers turn and zoom.
+    mouseButtons: { LEFT: 2, MIDDLE: 1, RIGHT: 0 }, touches: { ONE: 1, TWO: 3 },
   })
 
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 })
-  const composer = new EffectComposer(renderer, target)
-  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.42, 0.7, 0.92)
-  composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(bloom)
-  composer.addPass(new OutputPass())
-
   // Animation state changes on every frame, so unlike the rest of the app it is updated in place.
-  const now = { ...VIEWS.outside, view: 'outside', time: 0, metres: 0, node: 0 }
+  const now = {
+    time: 0, metres: 0, node: 0, fov: FOV.map, fog: FOG.map,
+    away: FLOORS.map(() => 0), open: FLOORS.map(() => 0),
+  }
   const heading = new Vector3(0, 0, -1)
+  let shown = { mode: '3d', floor: 0, path: [], to: null, from: null, node: 0, nextNode: 0 }
+  let points = []
   let walk = null
-  let shownRoute = ''
-  let topFloor = 2
+  let here = null
   let flight = null
+  let preview = null
   let isOnScreen = true
   let pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO)
   let slow = { frames: 0, seconds: 0 }
@@ -97,118 +135,186 @@ export const createScene = (container, map, { onNode }) => {
     if (!clientWidth || !clientHeight) return
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(clientWidth, clientHeight)
-    composer.setPixelRatio(pixelRatio)
-    composer.setSize(clientWidth, clientHeight)
     camera.aspect = clientWidth / clientHeight
     camera.updateProjectionMatrix()
   }
 
-  // A tall phone screen sees less from side to side, so the camera moves back.
-  const roomFor = (distance) => distance * Math.max(1, 1.25 / camera.aspect)
-  const flyTo = (position, lookAt) => { flight = { position, lookAt } }
-  const flyOutside = () => {
-    const lookAt = new Vector3(-6, 5, 4)
-    flyTo(new Vector3(-0.5, 0.2, 0.84).normalize().multiplyScalar(roomFor(92)).add(lookAt), lookAt)
-  }
-  const flyOpened = () => {
-    const lookAt = new Vector3(-4, (topFloor * VIEWS.opened.storey) / 2, -14)
-    flyTo(new Vector3(-0.62, 0.66, 0.78).normalize().multiplyScalar(roomFor(128)).add(lookAt), lookAt)
+  // Map positions that have to be in the picture: the current step, the route on this floor, or
+  // the whole floor.
+  const focusPoints = (isWide) => {
+    const { floor, node, nextNode } = shown
+    const route = points.filter((p) => p.level === floor)
+    const step = node === 0 || isWide ? [] : route.filter((p) => p.node >= node && p.node <= nextNode)
+    const onFloor = step.length > 0 ? step : route
+    const spots = onFloor.length > 0 ? onFloor : BLOCKS.filter((b) => floor < b.floors)
+      .flatMap(({ x0, x1, z0, z1 }) => [{ x: x0, z: z0 }, { x: x1, z: z1 }])
+      .concat(floor === 0 ? [{ x: 0, z: -33 }] : [])
+    const pad = PADDING[step.length > 0 ? 'step' : route.length > 0 ? 'route' : 'floor']
+    const [xs, zs] = [spots.map((p) => p.x), spots.map((p) => p.z)]
+    const [x0, x1] = [Math.min(...xs) - pad, Math.max(...xs) + pad]
+    const [z0, z1] = [Math.min(...zs) - pad, Math.max(...zs) + pad]
+    return [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => new Vector3(x, floor * STOREY, -z))
   }
 
-  const setView = (view) => {
-    now.view = view
-    controls.enabled = view !== 'walk'
-    cabin.visible = false
-    if (view === 'outside') flyOutside()
-    if (view === 'opened') flyOpened()
-    if (view === 'walk') flight = null
+  // Moves the camera back until everything in focus fits between the tabs and the buttons.
+  const frameFloor = ({ isWide = false } = {}) => {
+    const corners = focusPoints(isWide)
+    const lookAt = corners[0].clone().add(corners[3]).multiplyScalar(0.5)
+    const from = CAMERA_FROM[shown.mode]
+    const probe = new PerspectiveCamera(FOV.map, camera.aspect, 0.1, 700)
+    const fits = (distance) => {
+      probe.position.copy(lookAt).addScaledVector(from, distance)
+      probe.lookAt(lookAt)
+      probe.updateMatrixWorld()
+      return corners.every((corner) => {
+        const { x, y } = corner.clone().project(probe)
+        return Math.abs(x) < FREE_AREA.x && y < FREE_AREA.top && y > FREE_AREA.bottom
+      })
+    }
+    let distance = 26
+    while (distance < ZOOM_LIMITS.max && !fits(distance)) distance *= 1.04
+    flight = { position: lookAt.clone().addScaledVector(from, distance), lookAt }
+    if (!calm) return
+    camera.position.copy(flight.position)
+    controls.target.copy(lookAt)
+  }
+
+  const zoom = (factor) => {
+    const target = flight?.lookAt ?? controls.target.clone()
+    const offset = (flight?.position ?? camera.position).clone().sub(target)
+    offset.setLength(MathUtils.clamp(offset.length() * factor, ZOOM_LIMITS.min, ZOOM_LIMITS.max))
+    flight = { position: target.clone().add(offset), lookAt: target }
   }
 
   const moveFlight = (seconds) => {
     if (!flight) return
-    const ease = 1 - Math.exp(-2.1 * seconds)
+    const ease = 1 - Math.exp(-3.4 * seconds)
     camera.position.lerp(flight.position, ease)
     controls.target.lerp(flight.lookAt, ease)
-    if (camera.position.distanceTo(flight.position) < 0.4) flight = null
+    if (camera.position.distanceTo(flight.position) > 0.02) return
+    camera.position.copy(flight.position)
+    controls.target.copy(flight.lookAt)
+    flight = null
+  }
+
+  const rideLift = (spot) => {
+    const shaft = spot.type === 'lift' && spacesOn(0).find((s) => s.type === 'lift' &&
+      spot.x > s.x0 && spot.x < s.x1 && Math.abs(spot.z - s.z0) < 6)
+    cabin.visible = Boolean(shaft)
+    if (shaft) cabin.position.set(spot.x, spot.level * STOREY, -(shaft.z0 - CELL + LIFT_DEPTH))
   }
 
   const moveWalk = (seconds) => {
     const lastMetre = Math.max(0, walk.length - STOP_BEFORE_END)
-    const here = walk.at(now.metres)
+    const spot = walk.at(now.metres)
     const ahead = walk.at(now.metres + LOOK_AHEAD)
-    const inLift = here.type === 'lift'
-
-    const wanted = new Vector3(ahead.x - here.x, (ahead.level - here.level) * STOREY * 0.35, here.z - ahead.z)
-    if (Math.hypot(wanted.x, wanted.z) > 0.8) {
-      heading.lerp(wanted.normalize(), 1 - Math.exp(-3.2 * seconds)).normalize()
+    const wanted = new Vector3(ahead.x - spot.x, (ahead.level - spot.level) * STOREY * 0.35, spot.z - ahead.z)
+    const isMovingAhead = Math.hypot(wanted.x, wanted.z) > 0.8
+    if (isMovingAhead || spot.type === 'lift') {
+      const direction = isMovingAhead ? wanted.normalize() : LIFT_DOOR
+      heading.lerp(direction, 1 - Math.exp(-3.2 * seconds)).normalize()
     }
+    const eye = new Vector3(spot.x, spot.level * STOREY + EYE_HEIGHT, -spot.z)
     // The camera first flies down to the start. Walking begins when it gets there.
-    const isSettled = camera.position.distanceTo(new Vector3(here.x, here.level * now.storey + EYE_HEIGHT, -here.z)) < 3
+    const isSettled = camera.position.distanceTo(eye) < 3
     if (isSettled) {
-      now.metres = Math.min(lastMetre, now.metres + seconds * (inLift ? LIFT_SPEED : WALK_SPEED))
+      now.metres = Math.min(lastMetre, now.metres + seconds * (spot.type === 'lift' ? LIFT_SPEED : WALK_SPEED))
+      if (!calm) eye.y += Math.sin(now.metres * 1.9) * 0.025
     }
-    const sway = calm ? 0 : Math.sin(now.metres * 1.9) * 0.025
-    const eye = new Vector3(here.x, here.level * now.storey + EYE_HEIGHT + sway, -here.z)
-    camera.position.lerp(eye, 1 - Math.exp(-(isSettled ? 6 : 2.6) * seconds))
+    camera.position.lerp(eye, 1 - Math.exp(-(isSettled ? 6 : 2.8) * seconds))
     camera.lookAt(camera.position.clone().add(heading))
-    torch.position.copy(camera.position).addScaledVector(heading, 1.5)
-
-    cabin.visible = inLift
-    if (inLift) {
-      const shaft = walk.at(now.metres)
-      const centre = map.places.find((p) => p.x === Math.round(shaft.x) && p.floor === Math.round(shaft.level) &&
-        p.id.includes('lift') && Math.abs(p.z - shaft.z) < 6)
-      if (centre) cabin.position.set(centre.x, here.level * now.storey, -(centre.z + 3.8))
-    }
-    const node = now.metres >= lastMetre ? walk.at(walk.length).node : here.node
+    rideLift(spot)
+    const node = now.metres >= lastMetre ? walk.at(walk.length).node : spot.node
     if (node !== now.node) {
       now.node = node
       onNode(node)
     }
-    return here.type === 'outdoor'
+    return spot
   }
 
-  const applyView = (seconds, isOutdoors) => {
-    const goal = VIEWS[now.view]
-    const fog = now.view === 'walk' && isOutdoors ? OUTDOOR_WALK_FOG : goal.fog
-    const ease = (key, to, speed = 2.4) => { now[key] = MathUtils.damp(now[key], to, speed, seconds) }
-    ease('storey', goal.storey)
-    ease('open', goal.open)
-    ease('width', goal.width)
-    ease('fov', goal.fov)
-    ease('fog', fog, 1.6)
-    scene.fog.density = now.fog
-    torch.intensity = MathUtils.damp(torch.intensity, now.view === 'walk' && !isOutdoors ? 4 : 0, 3, seconds)
-    if (Math.abs(camera.fov - now.fov) > 0.01) {
-      camera.fov = now.fov
-      camera.updateProjectionMatrix()
+  const poseFloor = (index, { away, open, hasDetail }) => {
+    const { group, full, low, detail, lids } = building.floors[index]
+    group.visible = away < 0.98
+    group.position.y = index * STOREY + away * away * LIFT_OFF
+    full.visible = open < 0.97
+    full.scale.y = MathUtils.lerp(1, LOW_WALL / STOREY, open)
+    low.visible = !full.visible
+    detail.visible = hasDetail
+    lids.visible = open < 0.5
+  }
+
+  // The whole building, closed, as it looks from the inside.
+  const closeBuilding = (level) => FLOORS.forEach((i) =>
+    poseFloor(i, { away: 0, open: 0, hasDetail: Math.abs(i - level) <= 1 }))
+
+  const poseBuilding = (seconds, level) => {
+    const isWalk = shown.mode === 'walk'
+    const ease = (list, i, to) => {
+      const next = calm ? to : MathUtils.damp(list[i], to, 4, seconds)
+      const value = Math.abs(next - to) < 0.004 ? to : next
+      if (value !== list[i]) renderer.shadowMap.needsUpdate = true
+      list[i] = value
     }
-    outdoors.roofSign.visible = now.open < 0.3
-    building.materials.roof.opacity = 1 - now.open
-    building.materials.concrete.opacity = 1 - now.open * 0.45
-    building.floors.forEach(({ group, cut, detail, lids, beds }, floor) => {
-      group.position.y = floor * now.storey
-      group.visible = now.view !== 'opened' || floor <= topFloor || now.open < 0.5
-      cut.scale.y = MathUtils.lerp(1, CUT_WALL_HEIGHT, now.open)
-      detail.visible = now.open < 0.35
-      lids.visible = now.open < 0.97
-      beds.visible = now.view !== 'walk'
+    FLOORS.forEach((i) => {
+      ease(now.away, i, !isWalk && i > shown.floor ? 1 : 0)
+      ease(now.open, i, !isWalk && i === shown.floor ? 1 : 0)
+      poseFloor(i, {
+        away: now.away[i], open: now.open[i], hasDetail: isWalk && now.open[i] < 0.1 && Math.abs(i - level) <= 1,
+      })
     })
   }
 
-  // Phones that cannot keep up get fewer pixels first, then no glow.
+  const setAir = (fog, fov) => {
+    scene.fog.density = fog
+    if (Math.abs(camera.fov - fov) < 0.01) return
+    camera.fov = fov
+    camera.updateProjectionMatrix()
+  }
+
+  // A small picture of the next turn. It is drawn in a corner of the big canvas and copied out
+  // before the browser shows anything.
+  const drawPreview = ({ canvas, node }) => {
+    const metres = walk.metresToNode(node) ?? 0
+    const comesFrom = walk.at(metres - 1).type
+    const isAtShaft = metres > 0 && (comesFrom === 'lift' || comesFrom === 'stairs')
+    const isEnd = metres > walk.length - STOP_BEFORE_END - 0.1
+    const stand = walk.at(isEnd ? walk.length - STOP_BEFORE_END : metres - (isAtShaft ? 0 : PREVIEW_STEP_BACK))
+    const look = walk.at(isEnd ? walk.length : metres + 5)
+    const width = Math.min(PREVIEW_WIDTH, renderer.domElement.width)
+    const height = Math.min(Math.round((width * 9) / 16), renderer.domElement.height)
+
+    closeBuilding(stand.level)
+    cabin.visible = false
+    outdoors.fog.group.visible = stand.type === 'outdoor'
+    route.place({ now: now.time, floor: null, here: null, width: ROUTE_WIDTH.walk, cut: 1 })
+    scene.fog.density = stand.type === 'outdoor' ? FOG.outdoors / 2 : FOG.indoors
+    const eye = new PerspectiveCamera(FOV.walk, width / height, 0.1, 300)
+    eye.position.set(stand.x, stand.level * STOREY + EYE_HEIGHT, -stand.z)
+    eye.lookAt(look.x, look.level * STOREY + 1.1, -look.z)
+
+    renderer.shadowMap.needsUpdate = true
+    renderer.setScissorTest(true)
+    renderer.setScissor(0, 0, width / pixelRatio, height / pixelRatio)
+    renderer.setViewport(0, 0, width / pixelRatio, height / pixelRatio)
+    renderer.render(scene, eye)
+    canvas.width = width
+    canvas.height = height
+    canvas.getContext('2d').drawImage(renderer.domElement,
+      0, renderer.domElement.height - height, width, height, 0, 0, width, height)
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, container.clientWidth, container.clientHeight)
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  // Phones that cannot keep up get fewer pixels.
   const watchSpeed = (seconds) => {
     slow = { frames: slow.frames + 1, seconds: slow.seconds + seconds }
     if (slow.frames < FRAMES_PER_CHECK) return
     const isSlow = slow.seconds / slow.frames > SLOW_FRAME_SECONDS
     slow = { frames: 0, seconds: 0 }
-    if (!isSlow) return
-    if (pixelRatio > 1) {
-      pixelRatio = Math.max(1, pixelRatio - 0.5)
-      resize()
-    } else {
-      bloom.enabled = false
-    }
+    if (!isSlow || pixelRatio <= 1) return
+    pixelRatio = Math.max(1, pixelRatio - 0.5)
+    resize()
   }
 
   let previous = performance.now()
@@ -216,61 +322,104 @@ export const createScene = (container, map, { onNode }) => {
     const seconds = Math.min(0.1, Math.max(0, (timestamp - previous) / 1000))
     previous = timestamp
     if (!isOnScreen || document.hidden) return
+    if (preview && walk) drawPreview(preview)
+    preview = null
+
     now.time += seconds
-    const isOutdoors = now.view === 'walk' && walk ? moveWalk(seconds) : false
-    if (now.view !== 'walk') {
+    const isWalk = shown.mode === 'walk' && walk !== null
+    const spot = isWalk ? moveWalk(seconds) : null
+    const isOutdoors = spot?.type === 'outdoor'
+    if (!isWalk) {
       moveFlight(seconds)
       controls.update(seconds)
     }
-    applyView(seconds, isOutdoors)
-    outdoors.animate(now.time)
+    now.fov = calm ? (isWalk ? FOV.walk : FOV.map) : MathUtils.damp(now.fov, isWalk ? FOV.walk : FOV.map, 3, seconds)
+    const air = isOutdoors ? FOG.outdoors : FOG.indoors
+    now.fog = MathUtils.damp(now.fog, isWalk ? air : FOG.map, 1.8, seconds)
+    setAir(now.fog, now.fov)
+    poseBuilding(seconds, spot?.level ?? shown.floor)
+    outdoors.fog.group.visible = isOutdoors
+    if (isOutdoors) outdoors.fog.drift(now.time)
     route.place({
-      now: now.time, storey: now.storey, width: now.width, tagSize: camera.aspect < 1 ? 0.034 : 0.03,
-      isOverview: now.view !== 'walk',
+      now: now.time, floor: isWalk ? null : shown.floor, here: isWalk ? null : here,
+      width: isWalk ? ROUTE_WIDTH.walk : ROUTE_WIDTH.map, cut: LOW_WALL / STOREY,
     })
-    composer.render(seconds)
+    renderer.render(scene, camera)
+    labels.place(camera, !isWalk && now.open[shown.floor] > 0.9)
     watchSpeed(seconds)
   }
 
-  controls.addEventListener('start', () => {
-    flight = null
-    controls.autoRotate = false
-  })
-  new ResizeObserver(resize).observe(container)
-  new IntersectionObserver(([entry]) => { isOnScreen = entry.isIntersecting }).observe(container)
-  resize()
-  flyOutside()
-  camera.position.copy(flight.position).multiplyScalar(1.35)
-  controls.target.copy(flight.lookAt)
-  renderer.setAnimationLoop(frame)
-
-  /** Shows a route. `names` are the labels for both ends. An empty path closes the building.
-   *  Returns true when the view changed. */
-  const setRoute = (path, names) => {
-    const key = JSON.stringify([path, names])
-    if (key === shownRoute) return false
-    shownRoute = key
+  const setRoute = ({ path, to }) => {
+    building.highlight(to)
     if (path.length < 2) {
+      points = []
       walk = null
       route.clear()
-      setView('outside')
-      return true
+      return
     }
-    const points = walkPoints(map, path)
+    const last = map.places.find((p) => p.id === to)
+    const entry = entryOf(last)
+    const way = walkPoints(map, path)
+    points = entry ? [...way, { ...entry, level: last.floor, type: 'corridor', node: path.length - 1 }] : way
     walk = createWalk(points)
-    topFloor = Math.max(...points.map((p) => Math.ceil(p.level)))
-    route.show(points, names)
-    setView('opened')
-    return true
+    route.show(points)
+  }
+
+  const pointOf = ({ path, from, node }) => {
+    if (path.length > 1) return points.find((p) => p.node === node) ?? points[0]
+    const place = map.places.find((p) => p.id === from)
+    return { x: place.x, z: place.z, level: place.floor }
+  }
+
+  /**
+   * Shows the state of the app: { mode: '2d' | '3d' | 'walk', floor, path, from, to, node, nextNode,
+   * lang, nameOf, texts }. The current step goes from `node` to `nextNode` of the path. Only what
+   * changed since the last call is worked on.
+   */
+  const show = (next) => {
+    const before = shown
+    shown = next
+    const isNewRoute = next.path.join() !== before.path.join() || next.to !== before.to
+    const hasMoved = isNewRoute || next.mode !== before.mode || next.floor !== before.floor
+    if (isNewRoute) setRoute(next)
+    if (hasMoved || next.node !== before.node || next.lang !== before.lang || next.from !== before.from) {
+      here = pointOf(next)
+      labels.show(labelsFor(map, next, here, points.length > 1 ? points.at(-1) : null))
+    }
+    if (before.mode === 'walk' && next.mode !== 'walk') {
+      cabin.visible = false
+      controls.target.copy(camera.position).addScaledVector(heading, 6)
+    }
+    controls.enabled = next.mode !== 'walk'
+    controls.enableRotate = next.mode === '3d'
+    if ((hasMoved || next.node !== before.node) && next.mode !== 'walk') frameFloor()
   }
 
   /** Walks the route from the given place in the path. */
-  const startWalk = (node = 0) => {
+  const walkFrom = (node) => {
     if (!walk) return
+    flight = null
     now.metres = walk.metresToNode(node) ?? 0
     now.node = node
-    setView('walk')
+    const [from, to] = [walk.at(now.metres), walk.at(now.metres + LOOK_AHEAD)]
+    if (Math.hypot(to.x - from.x, to.z - from.z) > 0.8) heading.set(to.x - from.x, 0, from.z - to.z).normalize()
   }
 
-  return { setRoute, startWalk, showMap: () => setView(walk ? 'opened' : 'outside') }
+  controls.addEventListener('start', () => { flight = null })
+  new ResizeObserver(() => {
+    resize()
+    if (shown.mode !== 'walk') frameFloor()
+  }).observe(container)
+  new IntersectionObserver(([entry]) => { isOnScreen = entry.isIntersecting }).observe(container)
+  resize()
+  frameFloor()
+  camera.position.copy(flight.position).multiplyScalar(1.25)
+  controls.target.copy(flight.lookAt)
+  renderer.shadowMap.needsUpdate = true
+  renderer.setAnimationLoop(frame)
+
+  return {
+    show, walkFrom, zoom, showAll: () => frameFloor({ isWide: true }),
+    drawPreview: (canvas, node) => { preview = { canvas, node } },
+  }
 }

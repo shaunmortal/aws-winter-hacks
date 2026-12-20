@@ -28,6 +28,22 @@ test('two floors by lift is one step, not two', () => {
   assert.deepEqual(lifts, ['Take the lift to the second floor'])
 })
 
+test('a straight walk past other rooms is one step', () => {
+  const steps = stepsTo('blood-bank', 'en', { warm: true })
+  assert.ok(steps.includes('Turn left and walk 50 m'), steps.join(' | '))
+  assert.ok(steps.length <= 10, `${steps.length} steps`)
+})
+
 test('already being there gives no walking steps', () => {
   assert.deepEqual(stepsTo('main-gate', 'en'), ['Start at Main Gate', 'You have reached Main Gate'])
+})
+
+test('every step says which floor it starts on and which way it goes', () => {
+  const { path } = findRoute(BUILDING, 'main-gate', 'blood-bank', { warm: true })
+  const steps = directions(BUILDING, path, 'en')
+  assert.equal(steps[0].icon, 'start')
+  assert.equal(steps.at(-1).icon, 'arrive')
+  const climb = steps.findIndex((s) => s.icon === 'stairs')
+  assert.deepEqual([steps[climb].floor, steps[climb + 1].floor], [0, 1])
+  assert.ok(steps.some((s) => s.icon === 'left') && steps.some((s) => s.icon === 'right'))
 })

@@ -37,9 +37,12 @@ export const walkPoints = ({ places, links }, path) => {
     ...path.slice(1).flatMap((id, i) => {
       const [from, to] = [placeById.get(path[i]), placeById.get(id)]
       const type = typeByLink.get(linkKey(path[i], id))
+      // Going up two floors, the middle stop is passed inside the lift.
+      const staysInLift = type === 'lift' && typeByLink.get(linkKey(id, path[i + 2])) === 'lift'
+      const z = to.z + (staysInLift ? LIFT_DEPTH : 0)
       return [
         ...bendsFor(type, from, to).map((point) => ({ ...point, type, node: i })),
-        { x: to.x, z: to.z, level: to.floor, type, node: i + 1 },
+        { x: to.x, z, level: to.floor, type, node: i + 1 },
       ]
     }),
   ]

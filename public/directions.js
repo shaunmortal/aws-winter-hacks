@@ -46,6 +46,7 @@ const makeLeg = (from, to, type, previous) => {
   const heading = changesFloor ? null : { dx: to.x - from.x, dz: to.z - from.z }
   return {
     type,
+    from,
     to,
     heading,
     metres: heading ? Math.hypot(heading.dx, heading.dz) : 0,
@@ -53,10 +54,10 @@ const makeLeg = (from, to, type, previous) => {
   }
 }
 
-// Two floors by the same lift, or a straight walk through an unnamed junction, is one step.
+// Two floors by the same lift, or a straight walk past other rooms, is one step.
 const continues = (previous, leg) =>
   previous?.type === leg.type &&
-  (leg.heading === null || (leg.turn === 'straight' && previous.to.kind === 'junction'))
+  (leg.heading === null || leg.turn === 'straight')
 
 const describe = (leg, t) => {
   if (leg.heading === null) return t[leg.type](t.floors[leg.to.floor])
@@ -65,7 +66,8 @@ const describe = (leg, t) => {
   return t[leg.turn](Math.round(leg.metres)) + until + cold
 }
 
-/** Turns a route path into steps: [{ text, placeId, isCold }]. */
+/** Turns a route path into steps: [{ text, placeId, icon, floor, isCold }]. `floor` is where
+ *  the step starts, `placeId` is where it ends. */
 export function directions({ places, links }, path, lang = 'hi') {
   const t = TEXT[lang]
   const placeById = new Map(places.map((p) => [p.id, p]))
@@ -76,16 +78,22 @@ export function directions({ places, links }, path, lang = 'hi') {
     const type = typeByLink.get(linkKey(path[i], id))
     const leg = makeLeg(placeById.get(path[i]), placeById.get(id), type, previous)
     if (!continues(previous, leg)) return [...done, leg]
-    const merged = { ...leg, metres: previous.metres + leg.metres, turn: previous.turn }
+    const merged = {
+      ...leg, from: previous.from, metres: previous.metres + leg.metres, turn: previous.turn,
+    }
     return [...done.slice(0, -1), merged]
   }, [])
 
   const [first, last] = [placeById.get(path[0]), placeById.get(path.at(-1))]
   return [
-    { text: t.start(t.name(first)), placeId: first.id, isCold: legs[0]?.type === 'outdoor' },
+    {
+      text: t.start(t.name(first)), placeId: first.id, icon: 'start', floor: first.floor,
+      isCold: legs[0]?.type === 'outdoor',
+    },
     ...legs.map((leg) => ({
-      text: describe(leg, t), placeId: leg.to.id, isCold: leg.type === 'outdoor',
+      text: describe(leg, t), placeId: leg.to.id, icon: leg.heading ? leg.turn : leg.type,
+      floor: leg.from.floor, isCold: leg.type === 'outdoor',
     })),
-    { text: t.arrive(t.name(last)), placeId: last.id },
+    { text: t.arrive(t.name(last)), placeId: last.id, icon: 'arrive', floor: last.floor, isCold: false },
   ]
 }

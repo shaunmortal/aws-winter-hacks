@@ -12,14 +12,14 @@ export const createRandom = (seed) => {
   }
 }
 
-const paint = (width, height, draw, { repeat, isColor = true } = {}) => {
+const paint = (width, height, draw, { repeat } = {}) => {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   draw(canvas.getContext('2d'), width, height)
   const texture = new CanvasTexture(canvas)
   texture.anisotropy = 8
-  if (isColor) texture.colorSpace = SRGBColorSpace
+  texture.colorSpace = SRGBColorSpace
   if (repeat) {
     texture.wrapS = RepeatWrapping
     texture.wrapT = RepeatWrapping
@@ -28,10 +28,15 @@ const paint = (width, height, draw, { repeat, isColor = true } = {}) => {
   return texture
 }
 
+const fill = (c, color, x, y, w, h) => {
+  c.fillStyle = color
+  c.fillRect(x, y, w, h)
+}
+
 const speckle = (c, w, h, { count, size, colors, random }) => {
   for (let i = 0; i < count; i += 1) {
-    c.fillStyle = colors[Math.floor(random() * colors.length)]
-    c.fillRect(random() * w, random() * h, 0.5 + random() * size, 0.5 + random() * size)
+    const color = colors[Math.floor(random() * colors.length)]
+    fill(c, color, random() * w, random() * h, 0.5 + random() * size, 0.5 + random() * size)
   }
 }
 
@@ -39,141 +44,182 @@ const softSpot = (c, x, y, radius, color) => {
   const gradient = c.createRadialGradient(x, y, 0, x, y, radius)
   gradient.addColorStop(0, color)
   gradient.addColorStop(1, 'transparent')
-  c.fillStyle = gradient
-  c.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+  fill(c, gradient, x - radius, y - radius, radius * 2, radius * 2)
 }
 
 const verticalFade = (c, w, h, stops) => {
   const gradient = c.createLinearGradient(0, 0, 0, h)
   stops.forEach(([at, color]) => gradient.addColorStop(at, color))
-  c.fillStyle = gradient
-  c.fillRect(0, 0, w, h)
+  fill(c, gradient, 0, 0, w, h)
 }
 
-/** Polished stone floor, 2.5 m across. */
-export const terrazzo = () => paint(1024, 1024, (c, w, h) => {
-  c.fillStyle = '#b9b2a4'
-  c.fillRect(0, 0, w, h)
+// Soft patches, repeated past every edge, so tiles join without a visible seam.
+const patches = (c, w, h, { count, size, colors, random }) => {
+  for (let i = 0; i < count; i += 1) {
+    const [x, y, radius] = [random() * w, random() * h, size * (0.3 + random())]
+    for (const dx of [-w, 0, w]) {
+      for (const dy of [-h, 0, h]) softSpot(c, x + dx, y + dy, radius, colors[i % colors.length])
+    }
+  }
+}
+
+/** Polished stone floor of the corridors, 2.5 m across. */
+export const terrazzo = () => paint(512, 512, (c, w, h) => {
+  fill(c, '#e9e5dc', 0, 0, w, h)
   speckle(c, w, h, {
-    count: 16000, size: 4, random: createRandom(7),
-    colors: ['#8d8679', '#d8d2c6', '#6f6a61', '#c9b79a', '#e6e1d8'],
+    count: 5000, size: 2.6, random: createRandom(7), colors: ['#cfc8ba', '#f6f3ec', '#b9b2a4', '#dccfb8'],
   })
-  c.fillStyle = 'rgba(70, 64, 56, 0.55)'
   for (let i = 0; i < 4; i += 1) {
-    c.fillRect((i * w) / 4, 0, 2, h)
-    c.fillRect(0, (i * h) / 4, w, 2)
+    fill(c, 'rgba(120, 112, 98, 0.35)', (i * w) / 4, 0, 1.5, h)
+    fill(c, 'rgba(120, 112, 98, 0.35)', 0, (i * h) / 4, w, 1.5)
   }
 })
 
-/** Hospital wall, 2.5 m by 3.4 m: cream paint above, washable green below. */
-export const hospitalWall = () => paint(512, 696, (c, w, h) => {
-  const random = createRandom(11)
-  const dado = h * 0.62
-  c.fillStyle = '#ddd4c0'
-  c.fillRect(0, 0, w, h)
-  c.fillStyle = '#5d8279'
-  c.fillRect(0, dado, w, h - dado)
-  c.fillStyle = '#3c5a53'
-  c.fillRect(0, dado - 5, w, 9)
-  c.fillStyle = '#3a3632'
-  c.fillRect(0, h - 26, w, 26)
-  for (let i = 0; i < 40; i += 1) {
-    softSpot(c, random() * w, random() * h, 40 + random() * 90, 'rgba(60, 50, 35, 0.05)')
+/** White floor tiles, 2.5 m across. Every room gives them its own colour. */
+export const tiles = () => paint(256, 256, (c, w, h) => {
+  fill(c, '#fbfbfb', 0, 0, w, h)
+  speckle(c, w, h, { count: 700, size: 2, random: createRandom(13), colors: ['#f1f1f1', '#ffffff'] })
+  for (let i = 0; i < 4; i += 1) {
+    fill(c, 'rgba(60, 70, 80, 0.16)', (i * w) / 4, 0, 1.5, h)
+    fill(c, 'rgba(60, 70, 80, 0.16)', 0, (i * h) / 4, w, 1.5)
   }
+}, { repeat: [1, 1] })
+
+const WALL = { width: 384, height: 688, metre: 688 / 4.48 }
+
+const paintWall = (c, w, h) => {
+  const random = createRandom(11)
+  const dado = h - 1.35 * WALL.metre
+  fill(c, '#f3eee2', 0, 0, w, h)
+  fill(c, '#86aea4', 0, dado, w, h - dado)
+  fill(c, '#4f7b72', 0, dado - 4, w, 7)
+  fill(c, '#54504a', 0, h - 18, w, 18)
+  for (let i = 0; i < 24; i += 1) {
+    softSpot(c, random() * w, random() * h, 40 + random() * 80, 'rgba(90, 75, 50, 0.035)')
+  }
+  // Corners of a room are always a little darker.
   verticalFade(c, w, h, [
-    [0, 'rgba(0,0,0,0.28)'], [0.14, 'rgba(0,0,0,0)'], [0.8, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.4)'],
+    [0.2, 'rgba(40,36,30,0.2)'], [0.34, 'rgba(40,36,30,0)'], [0.86, 'rgba(40,36,30,0)'],
+    [1, 'rgba(40,36,30,0.26)'],
   ])
+}
+
+const WINDOW = { left: 66, right: 318, top: 688 - 2.5 * WALL.metre, bottom: 688 - 1.05 * WALL.metre }
+
+const paintWindow = (c, glass, frame) => {
+  const { left, right, top, bottom } = WINDOW
+  const [width, height] = [right - left, bottom - top]
+  fill(c, frame, left - 10, top - 10, width + 20, height + 20)
+  const gradient = c.createLinearGradient(left, top, right, bottom)
+  glass.forEach((color, i) => gradient.addColorStop(i / (glass.length - 1), color))
+  fill(c, gradient, left, top, width, height)
+  fill(c, frame, (left + right) / 2 - 4, top, 8, height)
+  fill(c, frame, left, top + height * 0.3, width, 6)
+}
+
+/** Hospital wall, 2.5 m by 4.48 m: cream paint above, washable green below. */
+export const hospitalWall = () => paint(WALL.width, WALL.height, paintWall)
+
+/** The inside of an outer wall: the same paint, with a bright window. */
+export const windowWall = () => paint(WALL.width, WALL.height, (c, w, h) => {
+  paintWall(c, w, h)
+  paintWindow(c, ['#f4fafc', '#dcebf2', '#f7fbfc'], '#8a8f90')
+})
+
+/** The outside of an outer wall, one window wide. */
+export const facade = () => paint(WALL.width, WALL.height, (c, w, h) => {
+  const random = createRandom(43)
+  fill(c, '#ece4d3', 0, 0, w, h)
+  speckle(c, w, h, { count: 2600, size: 2, random, colors: ['rgba(255,255,255,0.4)', 'rgba(90,78,58,0.1)'] })
+  for (let i = 0; i < 9; i += 1) {
+    const x = WINDOW.left + random() * (WINDOW.right - WINDOW.left)
+    fill(c, 'rgba(84, 74, 60, 0.07)', x, WINDOW.bottom, 2 + random() * 6, 40 + random() * 90)
+  }
+  fill(c, '#2f6f69', 0, 0, w, 40)
+  fill(c, 'rgba(30, 30, 26, 0.16)', 0, 40, w, 8)
+  fill(c, '#b7ab95', 0, h - 46, w, 46)
+  paintWindow(c, ['#3d5a69', '#8fb3c4', '#4b6877', '#2f4753'], '#f6f3ec')
+  fill(c, '#d3c8b3', WINDOW.left - 20, WINDOW.bottom + 10, WINDOW.right - WINDOW.left + 40, 12)
+  fill(c, 'rgba(40, 36, 28, 0.28)', WINDOW.left - 20, WINDOW.bottom + 22, WINDOW.right - WINDOW.left + 40, 6)
+  fill(c, '#d9cfbb', WINDOW.left - 26, WINDOW.top - 30, WINDOW.right - WINDOW.left + 52, 18)
+  fill(c, 'rgba(40, 36, 28, 0.3)', WINDOW.left - 20, WINDOW.top - 12, WINDOW.right - WINDOW.left + 40, 10)
 })
 
 export const ceiling = () => paint(256, 256, (c, w, h) => {
-  c.fillStyle = '#cfcabf'
-  c.fillRect(0, 0, w, h)
-  speckle(c, w, h, { count: 900, size: 2, random: createRandom(5), colors: ['#b3ada1', '#dcd8cf'] })
-  c.strokeStyle = '#8f8a80'
-  c.lineWidth = 4
-  for (let i = 0; i <= 4; i += 1) {
-    c.strokeRect((i * w) / 4, 0, 0, h)
-    c.strokeRect(0, (i * h) / 4, w, 0)
+  fill(c, '#f2f0ea', 0, 0, w, h)
+  speckle(c, w, h, { count: 900, size: 2, random: createRandom(5), colors: ['#dedbd2', '#fbfaf6'] })
+  for (let i = 0; i < 4; i += 1) {
+    fill(c, '#c2beb4', (i * w) / 4, 0, 3, h)
+    fill(c, '#c2beb4', 0, (i * h) / 4, w, 3)
   }
 })
 
 export const wood = () => paint(256, 512, (c, w, h) => {
   const random = createRandom(23)
-  c.fillStyle = '#6b4a30'
-  c.fillRect(0, 0, w, h)
+  fill(c, '#a9774a', 0, 0, w, h)
   for (let i = 0; i < 220; i += 1) {
-    c.fillStyle = `rgba(${random() > 0.5 ? '30,16,8' : '160,116,78'}, ${0.04 + random() * 0.1})`
-    c.fillRect(random() * w, 0, 1 + random() * 3, h)
+    const tone = random() > 0.5 ? '70,40,20' : '214,170,124'
+    fill(c, `rgba(${tone}, ${0.04 + random() * 0.1})`, random() * w, 0, 1 + random() * 3, h)
   }
-  c.fillStyle = '#12181b'
-  c.fillRect(w * 0.6, h * 0.14, w * 0.2, h * 0.26)
-  c.fillStyle = '#b9bcbd'
-  c.fillRect(w * 0.1, h * 0.52, w * 0.14, h * 0.025)
 })
 
-/** Grey noise for wet ground and weathered concrete. */
-export const grain = (seed, { base, spots, repeat, isColor }) => paint(1024, 1024, (c, w, h) => {
+/** Winter grass, pale with frost, about 12 m across. */
+export const lawn = (repeat) => paint(1024, 1024, (c, w, h) => {
+  const random = createRandom(17)
+  fill(c, '#9db187', 0, 0, w, h)
+  patches(c, w, h, {
+    count: 60, size: 210, random, colors: ['rgba(120, 144, 98, 0.1)', 'rgba(226, 236, 232, 0.1)'],
+  })
+  const blades = ['#8ba374', '#a9bb92', '#95ab7d', '#b7c6a3', '#dde6de']
+  c.lineWidth = 1.5
+  for (let i = 0; i < 26000; i += 1) {
+    const [x, y] = [random() * w, random() * h]
+    c.strokeStyle = blades[Math.floor(random() * blades.length)]
+    c.globalAlpha = 0.45
+    c.beginPath()
+    c.moveTo(x, y)
+    c.lineTo(x + (random() - 0.5) * 7, y - 3 - random() * 7)
+    c.stroke()
+  }
+  c.globalAlpha = 1
+}, { repeat })
+
+/** Weathered flat colour for roads, roofs and stone. */
+export const grain = (seed, { base, spots, repeat }) => paint(512, 512, (c, w, h) => {
   const random = createRandom(seed)
-  c.fillStyle = base
-  c.fillRect(0, 0, w, h)
-  for (let i = 0; i < 260; i += 1) {
-    const [x, y, radius] = [random() * w, random() * h, 30 + random() * 130]
-    // Repeated past every edge, so tiles join without a visible seam.
-    for (const dx of [-w, 0, w]) {
-      for (const dy of [-h, 0, h]) softSpot(c, x + dx, y + dy, radius, spots[i % spots.length])
+  fill(c, base, 0, 0, w, h)
+  patches(c, w, h, { count: 60, size: 70, random, colors: spots })
+  speckle(c, w, h, { count: 7000, size: 1.8, random, colors: ['rgba(255,255,255,0.09)', 'rgba(0,0,0,0.09)'] })
+}, { repeat })
+
+/** Brick paving, 2 m across. */
+export const paving = (repeat) => paint(512, 512, (c, w, h) => {
+  const random = createRandom(29)
+  const [rows, columns] = [8, 4]
+  fill(c, '#a39a8a', 0, 0, w, h)
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = -1; column < columns; column += 1) {
+      const x = (column + (row % 2) / 2) * (w / columns)
+      const tone = 196 + Math.floor(random() * 22)
+      fill(c, `rgb(${tone}, ${tone - 8}, ${tone - 24})`, x + 2, (row * h) / rows + 2, w / columns - 4, h / rows - 4)
     }
   }
-  speckle(c, w, h, {
-    count: 12000, size: 2.5, random, colors: ['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.12)'],
-  })
-}, { repeat, isColor })
+  speckle(c, w, h, { count: 5000, size: 2, random, colors: ['rgba(255,255,255,0.12)', 'rgba(60,50,40,0.1)'] })
+}, { repeat })
 
-const FACADE = { width: 512, height: 538, left: 62, top: 78, right: 450, bottom: 388 }
-
-/** One outside wall panel, 4 m wide. Returns the colour and the light coming out of the window. */
-export const facadePanel = (seed, isLit) => {
-  const random = createRandom(seed)
-  const { left, top, right, bottom } = FACADE
-  const drawWindow = (c, glass) => {
-    c.fillStyle = glass
-    c.fillRect(left, top, right - left, bottom - top)
+/** A handful of leaves on a clear background. */
+export const leaves = () => paint(256, 256, (c, w) => {
+  const random = createRandom(67)
+  const greens = ['#4d6b34', '#5f7f3f', '#3f5a2c', '#76924c', '#8aa35c']
+  for (let i = 0; i < 130; i += 1) {
+    const [angle, reach] = [random() * Math.PI * 2, Math.sqrt(random()) * w * 0.42]
+    c.fillStyle = greens[Math.floor(random() * greens.length)]
+    c.beginPath()
+    c.ellipse(w / 2 + Math.cos(angle) * reach, w / 2 + Math.sin(angle) * reach,
+      9 + random() * 8, 3.5 + random() * 3, random() * Math.PI, 0, Math.PI * 2)
+    c.fill()
   }
-  const map = paint(FACADE.width, FACADE.height, (c, w, h) => {
-    c.fillStyle = '#8b8780'
-    c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 60; i += 1) {
-      softSpot(c, random() * w, random() * h, 30 + random() * 100, 'rgba(40, 38, 34, 0.1)')
-    }
-    for (let i = 0; i < 14; i += 1) {
-      c.fillStyle = 'rgba(30, 28, 25, 0.12)'
-      c.fillRect(left + random() * (right - left), bottom, 2 + random() * 5, 40 + random() * 110)
-    }
-    c.fillStyle = '#5f5b55'
-    c.fillRect(left - 14, bottom, right - left + 28, 14)
-    c.fillRect(0, 0, w, 10)
-    drawWindow(c, isLit ? '#4a3a26' : '#0c1318')
-    c.fillStyle = '#23282b'
-    c.fillRect((left + right) / 2 - 5, top, 10, bottom - top)
-    c.fillRect(left, top + 92, right - left, 8)
-  })
-  const light = paint(FACADE.width, FACADE.height, (c, w, h) => {
-    c.fillStyle = '#000'
-    c.fillRect(0, 0, w, h)
-    if (!isLit) return
-    const gradient = c.createLinearGradient(0, top, 0, bottom)
-    gradient.addColorStop(0, '#ffe0b0')
-    gradient.addColorStop(1, '#a86a32')
-    drawWindow(c, gradient)
-    for (let x = left; x < right; x += 9) {
-      c.fillStyle = `rgba(60, 30, 10, ${random() * 0.4})`
-      c.fillRect(x, top, 6, bottom - top)
-    }
-    c.fillStyle = '#000'
-    c.fillRect((left + right) / 2 - 5, top, 10, bottom - top)
-    c.fillRect(left, top + 92, right - left, 8)
-  })
-  return { map, light }
-}
+})
 
 const fitText = (c, text, { x, y, size, weight, maxWidth }) => {
   c.font = `${weight} ${size}px ${FONT}`
@@ -182,10 +228,9 @@ const fitText = (c, text, { x, y, size, weight, maxWidth }) => {
   c.fillText(text, x, y)
 }
 
-/** A hanging hospital board in Hindi and English. */
-export const signBoard = (hindi, english, background = '#0b3f6f') => paint(1024, 288, (c, w, h) => {
-  c.fillStyle = background
-  c.fillRect(0, 0, w, h)
+/** A hospital board in Hindi and English. */
+export const signBoard = (hindi, english, background = '#12505a') => paint(1024, 288, (c, w, h) => {
+  fill(c, background, 0, 0, w, h)
   c.strokeStyle = 'rgba(255,255,255,0.85)'
   c.lineWidth = 6
   c.strokeRect(14, 14, w - 28, h - 28)
@@ -196,28 +241,10 @@ export const signBoard = (hindi, english, background = '#0b3f6f') => paint(1024,
   fitText(c, english, { x: w / 2, y: h * 0.77, size: 56, weight: 500, maxWidth: w - 90 })
 })
 
-/** Floating name for the start and the destination. Width is four times the height. */
-export const nameTag = (text, accent) => paint(1024, 256, (c, w, h) => {
-  c.fillStyle = 'rgba(8, 14, 20, 0.86)'
-  c.beginPath()
-  c.roundRect(8, 40, w - 16, h - 80, 88)
-  c.fill()
-  c.lineWidth = 8
-  c.strokeStyle = accent
-  c.stroke()
-  c.fillStyle = '#fff'
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  fitText(c, text, { x: w / 2, y: h / 2 + 4, size: 100, weight: 700, maxWidth: w - 140 })
-})
-
-export const glow = () => paint(256, 256, (c, w) => {
-  softSpot(c, w / 2, w / 2, w / 2, 'rgba(255,255,255,0.55)')
-  softSpot(c, w / 2, w / 2, w / 5, 'rgba(255,255,255,0.9)')
-})
-
-export const mist = () => paint(512, 512, (c, w) => {
+/** How thick the mist is: black is clear air, white is thick. */
+export const mist = () => paint(512, 512, (c, w, h) => {
   const random = createRandom(31)
+  fill(c, '#000', 0, 0, w, h)
   for (let i = 0; i < 46; i += 1) {
     const angle = random() * Math.PI * 2
     const reach = random() * w * 0.27

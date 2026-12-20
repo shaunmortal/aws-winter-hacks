@@ -1,13 +1,15 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
-const CACHE = 'wayfinder-v2'
+const CACHE = 'wayfinder-v3'
 const APP_FILES = [
-  '/', '/styles.css', '/app.js', '/building.js', '/directions.js', '/map.js', '/media.js',
-  '/route.js', '/search.js', '/strings.js', '/icon.svg', '/app.webmanifest', '/walk-path.js',
-  '/scene.js', '/scene-building.js', '/scene-outdoors.js', '/scene-route.js',
-  '/scene-textures.js', '/vendor/three.js',
+  '/', '/styles.css', '/app.js', '/panels.js', '/building.js', '/directions.js', '/map.js',
+  '/media.js', '/route.js', '/search.js', '/strings.js', '/icon.svg', '/icons.svg',
+  '/app.webmanifest', '/walk-path.js', '/floor-plan.js', '/scene.js', '/scene-building.js',
+  '/scene-labels.js', '/scene-outdoors.js', '/scene-rooms.js', '/scene-route.js',
+  '/scene-shapes.js', '/scene-textures.js', '/vendor/three.js',
 ]
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting() // or an old saved copy would answer until every tab is closed
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_FILES)))
 })
 

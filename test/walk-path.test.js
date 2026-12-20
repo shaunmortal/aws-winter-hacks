@@ -35,3 +35,10 @@ test('position moves along the path and stops at the end', () => {
   assert.equal(walk.at(5).z, -25)
   assert.equal(walk.at(999).z, -10)
 })
+
+test('going up two floors, nobody steps out of the lift half way', () => {
+  const points = pointsTo('a-lift-0', 'a-lift-2', { stepFree: true })
+  const halfWay = points.filter((p) => p.level === 1)
+  assert.ok(halfWay.length > 0 && halfWay.every((p) => p.z === 3.8))
+  assert.ok(halfWay.some((p) => p.node === 1))
+})
