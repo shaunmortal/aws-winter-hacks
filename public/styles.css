@@ -215,8 +215,9 @@ main section > * { min-width: 0; }
 #swap { position: absolute; right: 0.625rem; top: 50%; width: 2.75rem; padding: 0; transform: translateY(-50%); }
 #matches { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); }
 #matches:empty { display: none; }
+#found .primary { grid-column: 1 / -1; }
 #matches .place { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
-#matches .place:first-child { border-top: 0; background: var(--brand-soft); } /* Enter takes this one */
+#matches .place:first-child { border-top: 0; }
 #matches .place:is(:hover, :focus-visible) { background: var(--soft); outline-offset: -3px; }
 #matches .note { padding: 0.75rem; }
 .is-typing > :is(.trio-even, h2, #quick, .note) { display: none; }

@@ -32,9 +32,9 @@ export const renderText = ({ state, t, isRecording }) => {
 }
 
 const renderHome = ({ state, t, nameOf, from, to, quick, search, metresTo, actions }) => {
-  const { field, text } = state.typing
+  const { field, text, wish } = state.typing
   if (field !== 'from') $('from').value = nameOf(from)
-  if (field !== 'to') $('to').value = to ? nameOf(to) : ''
+  if (field !== 'to') $('to').value = wish || (to ? nameOf(to) : '')
   const isSearching = field !== 'filter' && text.trim() !== ''
   const matches = isSearching ? search(text).slice(0, MAX_MATCHES.home) : []
   const pick = (id) => (field === 'from' ? actions.setFrom(id) : actions.goTo(id))
@@ -54,7 +54,11 @@ const renderPlaces = ({ state, t, nameOf, rooms, search, actions }) => {
   const isFiltering = state.typing.field === 'filter' && state.typing.text.trim() !== ''
   const options = { t, nameOf, onPick: actions.goTo }
   if (state.typing.field !== 'filter') $('filter').value = ''
-  $('found').replaceChildren(...(isFiltering ? search(state.typing.text).slice(0, MAX_MATCHES.places).map((p) => placeButton(p, options)) : []))
+  const found = isFiltering ? search(state.typing.text).slice(0, MAX_MATCHES.places) : []
+  const askButton = () => create('button', {
+    type: 'button', className: 'primary', textContent: t.askAi, onclick: () => actions.ask(state.typing.text),
+  })
+  $('found').replaceChildren(...found.map((p) => placeButton(p, options)), ...(isFiltering ? [askButton()] : []))
   $('all-places').hidden = isFiltering
   if (listedIn === state.lang) return
   listedIn = state.lang

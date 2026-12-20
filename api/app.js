@@ -60,11 +60,12 @@ const language = ({ lang }) => (lang === 'en' ? 'en' : 'hi')
 
 const createRoutes = (aws) => ({
   'POST /api/ask': async (body) => aws.understand({
-    task: 'ask',
+    task: body.task === 'from' ? 'from' : 'ask',
     text: requireText(body.text, 'text'),
     lang: language(body),
     from: placeById.get(body.from),
     to: placeById.get(body.to),
+    stepFree: body.stepFree === true,
     onRoute: Array.isArray(body.onRoute) ? body.onRoute.filter((id) => closable.has(id)) : [],
     closed: (await aws.listReports()).map(({ id }) => id),
   }),

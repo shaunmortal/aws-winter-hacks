@@ -24,7 +24,8 @@ export const DEPARTMENTS = {
   A: [
     department('General OPD', 'सामान्य ओपीडी', OPD, [
       ['emergency', 'S', -25, 3, 'emergency', 'beds', 'Emergency', 'आपातकालीन',
-        ['casualty', 'accident', 'trauma', 'chot', 'ambulance', 'इमरजेंसी', 'एक्सीडेंट', 'चोट', 'एम्बुलेंस']],
+        ['casualty', 'accident', 'trauma', 'heart attack', 'chest pain', 'seene mein dard', 'behosh', 'unconscious',
+          'सीने में दर्द', 'बेहोश', 'chot', 'ambulance', 'इमरजेंसी', 'एक्सीडेंट', 'चोट', 'एम्बुलेंस']],
       ['reception', 'S', -5, 1, 'service', 'counter', 'Reception', 'पंजीकरण काउंटर',
         ['registration', 'parchi', 'enquiry', 'पर्ची', 'रिसेप्शन']],
       ['blanket-counter', 'S', 5, 1, 'warmth', 'counter', 'Blanket Counter', 'कंबल काउंटर',
@@ -82,7 +83,7 @@ export const DEPARTMENTS = {
     ]),
     department('Laboratory', 'प्रयोगशाला', TESTS, [
       ['lab', 'S', -30, 3, 'service', 'counter', 'Pathology Lab', 'जांच लैब',
-        ['test', 'report', 'jaanch', 'blood test', 'khoon ki jaanch', 'जांच', 'खून की जांच', 'रिपोर्ट']],
+        ['lab', 'laboratory', 'लैब', 'test', 'report', 'jaanch', 'blood test', 'khoon ki jaanch', 'जांच', 'खून की जांच', 'रिपोर्ट']],
       ['blood-bank', 'S', 45, 2, 'service', 'counter', 'Blood Bank', 'ब्लड बैंक',
         ['blood', 'khoon', 'khoon chahiye', 'खून', 'रक्त']],
       ['ecg', 'N', 10, 2, 'clinic', 'beds', 'ECG', 'ईसीजी', ['e c g', 'ekg']],
@@ -91,7 +92,7 @@ export const DEPARTMENTS = {
       ['heart-opd', 'S', -25, 3, 'clinic', 'seats', 'Heart OPD', 'हृदय ओपीडी',
         ['cardiology', 'dil', 'heart', 'दिल', 'हृदय']],
       ['ccu', 'N', 10, 3, 'clinic', 'beds', 'Heart Intensive Care (CCU)', 'हृदय गहन इकाई (सीसीयू)',
-        ['ccu', 'heart attack', 'cardiac', 'सीसीयू']],
+        ['ccu', 'cardiac', 'सीसीयू']],
     ]),
     department('Surgery', 'सर्जरी', WARD, [
       ['operation-theatre', 'N', -25, 3, 'clinic', 'beds', 'Operation Theatre', 'ऑपरेशन थिएटर',

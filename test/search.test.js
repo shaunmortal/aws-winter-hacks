@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BUILDING } from '../public/building.js'
 import { distancesFrom } from '../public/plan.js'
-import { isAboutClosing, readMessage } from '../public/message.js'
-import { searchPlaces, surePlace } from '../public/search.js'
+import { readMessage } from '../public/message.js'
+import { namedPlace, searchPlaces } from '../public/search.js'
 
 const metresTo = distancesFrom(BUILDING, { from: 'main-gate', stepFree: false, closed: new Set() })
 const search = (text) => searchPlaces(text, BUILDING.places, metresTo)
@@ -60,17 +60,10 @@ test('rooms of the same kind next to each other show up once', () => {
 
 test('nothing is found for empty text', () => assert.deepEqual(search('  '), []))
 
-test('Enter opens a clear match at once and leaves sentences to the AI', () => {
-  const sure = (text) => (isAboutClosing(text) ? null : surePlace(text, BUILDING.places, metresTo)?.id ?? null)
-  assert.equal(sure('Blood Bank'), 'blood-bank')
-  assert.equal(sure('khoon kahan milega'), 'blood-bank')
-  assert.equal(sure('recption'), 'reception')
-  assert.equal(sure('eye doctor'), 'eye-opd')
-  assert.equal(sure('bhai mujhe pharmacy jana h'), 'pharmacy')
-  assert.equal(sure('reception se blood bank jana hai'), null)
-  assert.equal(sure('raasta band hai'), null)
-  assert.equal(sure('lift band hai'), null)
-  assert.equal(sure('meri mummy chal nahi sakti, icu'), null)
+test('only a real name or number opens at once, everything else is for the AI', () => {
+  const named = (text) => namedPlace(text, BUILDING.places, metresTo)?.id ?? null
+  assert.deepEqual(['Blood Bank', 'a-021', 'icu', 'दवाई'].map(named), ['blood-bank', 'reception', 'icu', 'pharmacy'])
+  assert.deepEqual(['b', 'docter', 'lift band hai', 'icu kidhar h'].map(named), [null, null, null, null])
 })
 
 const read = (text, onRoute = []) => readMessage(text, {
@@ -94,6 +87,23 @@ test('without internet, a closed lift is understood by name or from the way', ()
   assert.deepEqual(read('aage rasta band hai', onRoute).closed, ['a0:-5|reception'])
   assert.deepEqual(read('lift a1 chalu ho gayi').opened, ['lift-a1'])
   assert.deepEqual(read('s\u0940\u095D\u0940 A1 बंद'.replace('s', 'स')).closed, ['stairs-a1']) // ढ़ as one letter
+})
+
+test('a whole word beats the beginning of another one', () => {
+  assert.equal(top('lab'), 'lab')
+  assert.equal(top('labour'), 'labour-room')
+})
+
+test('what could be life-threatening leads to Emergency, also without internet', () => {
+  for (const text of ['papa ko seene mein bahut dard hai', 'chest pain', 'heart attack', 'saans nahi aa rahi',
+    'behosh ho gaye', 'सीने में दर्द', 'सांस नहीं आ रही']) assert.equal(read(text).to, 'emergency', text)
+  assert.equal(read('pet dard').to, 'general-opd')
+  assert.equal(read('heart').to, 'heart-opd')
+})
+
+test('without internet, the warm way can be asked for', () => {
+  assert.equal(read('mujhe thand se bachna hai').warm, true)
+  assert.equal(read('garam paani').to, 'hot-water')
 })
 
 test('a question about a lift is never taken as a report', () => {

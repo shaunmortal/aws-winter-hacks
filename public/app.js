@@ -1,12 +1,12 @@
 import { BUILDING, closureName } from './building.js'
 import { renderGuide } from './guide.js'
 import { drawMap } from './map.js'
-import { isAboutClosing, readMessage } from './message.js'
+import { readMessage } from './message.js'
 import { photoToJpeg, startRecording } from './media.js'
 import { $, renderPages, renderStageTools, renderText } from './panels.js'
 import { distancesFrom, makePlan, nodeBeforeStep } from './plan.js'
 import { closuresOn } from './route.js'
-import { searchPlaces, surePlace } from './search.js'
+import { namedPlace, searchPlaces } from './search.js'
 import { STRINGS } from './strings.js'
 
 const QUICK_PLACES = ['reception', 'pharmacy', 'lab', 'xray', 'blood-bank', 'eye-opd']
@@ -14,7 +14,8 @@ const EMERGENCY = 'emergency'
 const API_TIMEOUT_MS = 20_000
 const REPORTS_REFRESH_MS = 8_000
 const ZOOM_STEP = 1.35
-const NOT_TYPING = { field: null, text: '' }
+// `wish` is a destination that was typed before the person went on to the start field.
+const NOT_TYPING = { field: null, text: '', wish: '' }
 
 const placeById = new Map(BUILDING.places.map((p) => [p.id, p]))
 const shaftIds = new Set(BUILDING.shafts.map((s) => s.id))
@@ -45,6 +46,9 @@ let view3d = null
 let previewShown = ''
 let unsent = [] // reports made without internet
 let reportCount = 0
+// An answer that comes after the person has moved on is dropped: its turn is over.
+let turns = { from: 0, to: 0 }
+let typedFrom = Promise.resolve(true) // whether the start that was typed last has been found
 
 const t = () => STRINGS[state.lang]
 const nameOf = (place) => (state.lang === 'hi' ? place.hi : place.name)
@@ -53,7 +57,13 @@ const update = (patch) => {
   render()
 }
 const plan = () => makePlan(BUILDING, state)
+const nextTurn = (field) => {
+  turns = { ...turns, [field]: turns[field] + 1 }
+  const mine = turns[field]
+  return () => turns[field] === mine
+}
 const search = (text) => searchPlaces(text, BUILDING.places, distancesFrom(BUILDING, state))
+const named = (text) => namedPlace(text, BUILDING.places, distancesFrom(BUILDING, state))
 
 const api = async (path, body) => {
   const response = await fetch(`/api/${path}`, {
@@ -87,16 +97,19 @@ const restart = (patch = {}) => ({
 
 const actions = {
   goTo: (to, patch = {}) => {
+    nextTurn('to')
     update(restart({ to, status: '', page: 'guide', warm: false, ...patch }))
     document.querySelector('main').scrollTo({ top: 0 })
     window.scrollTo({ top: 0 })
   },
   setFrom: (from, status = '') => {
-    update(restart({ from, status }))
-    if (state.page === 'home' && !state.to) $('to').focus()
+    nextTurn('from')
+    update(restart({ from, status, typing: { ...NOT_TYPING, wish: state.typing.wish } }))
+    if (state.page === 'home' && !state.to && !state.typing.wish) $('to').focus()
   },
   setWarm: (warm) => update(restart({ warm, ...whereNow() })),
   setClosed: (ids, isClosed) => report(ids, isClosed),
+  ask: (text) => ask(text),
   showFloor: (floor) => update({ floor }),
   goToStep: (step) => {
     const current = plan()
@@ -142,8 +155,11 @@ const report = async (ids, isClosed, reply) => {
 }
 
 // The AI or the offline reader says what a message means. The way itself is found on the map.
-const applyAnswer = async ({ from, to, stepFree, closed, opened, reply }) => {
-  const changes = { ...(from && { from }), ...(to && { to }), ...(stepFree !== null && { stepFree }) }
+const applyAnswer = async ({ from, to, stepFree, warm, closed, opened, reply }) => {
+  const changes = {
+    ...(from && { from }), ...(to && { to, warm: false }),
+    ...(stepFree !== null && { stepFree }), ...(warm !== null && { warm }),
+  }
   const hasChanges = Object.keys(changes).length > 0
   if (!hasChanges && closed.length + opened.length === 0) return update({ status: reply || t().notFound })
   if (hasChanges) {
@@ -158,43 +174,70 @@ const applyAnswer = async ({ from, to, stepFree, closed, opened, reply }) => {
 // What can be closed on the rest of the way, next one first.
 const aheadOf = (current) => closuresOn(BUILDING, current.path.slice(nodeBeforeStep(current, state.step)))
 
-const ask = async (text) => {
-  update({ status: t().thinking })
+// The AI reads the text. Without internet the phone does it with fixed rules.
+const understand = async (text, task) => {
   const onRoute = aheadOf(plan())
-  const question = { text, onRoute, lang: state.lang, from: whereNow().from, to: state.to }
-  let answer
   try {
-    answer = await api('ask', question)
+    return await api('ask', {
+      text, task, onRoute, lang: state.lang, from: whereNow().from, to: state.to, stepFree: state.stepFree,
+    })
   } catch (error) {
     console.warn('AI not reachable, reading the message on this phone:', error.message)
     const found = readMessage(text, {
       places: BUILDING.places, shafts: BUILDING.shafts, onRoute, metresTo: distancesFrom(BUILDING, state),
     })
-    if (found.isUnclear) return update({ page: 'closures', status: t().whichOne })
-    const isFound = found.to || found.stepFree || found.closed.length + found.opened.length > 0
-    answer = { ...found, reply: isFound ? t().offline : t().notFound }
+    const isFound = [found.to, found.stepFree, found.warm].some(Boolean) || found.closed.length + found.opened.length > 0
+    return { ...found, reply: isFound ? t().offline : t().notFound }
   }
+}
+
+const ask = async (text) => {
+  const isMyTurn = nextTurn('to')
+  update({ status: t().thinking })
+  const answer = await understand(text, 'ask')
+  if (!isMyTurn()) return
+  if (answer.isUnclear) return update({ page: 'closures', status: t().whichOne })
   await applyAnswer(answer)
 }
 
-// Text left in a field counts as its best match when the person moves on to the other field.
+/** Finds the place typed as the start, true if there is one. Leaves the other field alone. */
+const findTypedFrom = async (text) => {
+  const isMyTurn = nextTurn('from')
+  update({ status: t().thinking })
+  const answer = named(text) ? { from: named(text).id } : await understand(text, 'from')
+  if (!isMyTurn()) return false
+  const from = answer.from ?? answer.to // a start can read like a destination: "blood bank ke paas"
+  if (!from) {
+    update({ status: answer.reply || t().notFound })
+    return false
+  }
+  update({
+    ...restart({ from }),
+    typing: state.typing.field === 'from' ? { ...NOT_TYPING, wish: state.typing.wish } : state.typing,
+    status: t().youAreAt(nameOf(placeById.get(from))),
+  })
+  return true
+}
+
+// Text left in a field counts when the person moves on to the other field.
 const settleTyping = (nextField) => {
   const { field, text } = state.typing
   if (!['from', 'to'].includes(field) || field === nextField || !text.trim()) return
-  const [match] = search(text)
-  if (match) update(restart({ [field]: match.id }))
+  if (field === 'from') typedFrom = findTypedFrom(text)
+  else if (named(text)) update(restart({ to: named(text).id }))
+  else update({ typing: { ...NOT_TYPING, wish: text } }) // read by the AI once the start is known
 }
 
 const submitTrip = async () => {
-  const { field, text } = state.typing
-  const isTyped = field !== null && text.trim() !== ''
-  if (field === 'to' && isTyped) {
-    const sure = !isAboutClosing(text) && surePlace(text, BUILDING.places, distancesFrom(BUILDING, state))
-    return sure ? actions.goTo(sure.id) : ask(text)
-  }
-  const [match] = isTyped ? search(text) : []
-  if (field === 'from' && isTyped && !match) return update({ status: t().notFound })
-  if (match) update(restart({ from: match.id }))
+  const { field, text, wish } = state.typing
+  const isTyped = text.trim() !== ''
+  const isMyTurn = nextTurn('to')
+  if (field === 'from' && isTyped) typedFrom = findTypedFrom(text)
+  const hasStart = await typedFrom
+  typedFrom = Promise.resolve(true)
+  if (!hasStart || !isMyTurn()) return
+  const wanted = field === 'to' && isTyped ? text : wish
+  if (wanted) return named(wanted) ? actions.goTo(named(wanted).id) : ask(wanted)
   return state.to ? actions.goTo(state.to) : $('to').focus()
 }
 
@@ -231,7 +274,7 @@ const toggleMic = async () => {
     if (state.page === 'guide') $('message').value = text
     else {
       $('to').value = text
-      update({ typing: { field: 'to', text } })
+      update({ typing: { field: 'to', text, wish: '' } })
     }
     await ask(text)
   } catch (error) {
@@ -351,7 +394,11 @@ document.querySelectorAll('[data-mode]').forEach((button) => {
 })
 document.querySelectorAll('[data-field]').forEach((input) => {
   const { field } = input.dataset
-  input.oninput = () => update({ status: '', typing: { field, text: input.value } })
+  input.oninput = () => {
+    if (field !== 'filter') nextTurn(field)
+    const wish = field === 'from' ? state.typing.wish : ''
+    update({ status: '', typing: { field, text: input.value, wish } })
+  }
   input.onfocus = () => {
     settleTyping(field)
     input.select()
@@ -361,9 +408,13 @@ $('trip').onsubmit = (event) => {
   event.preventDefault()
   submitTrip()
 }
-$('swap').onclick = () => {
+$('swap').onclick = async () => {
   settleTyping(null)
-  if (state.to) update(restart({ from: state.to, to: state.from, status: '' }))
+  await typedFrom
+  const [{ wish }, to] = [state.typing, state.from]
+  if (wish) {
+    if (await findTypedFrom(wish)) update(restart({ to }))
+  } else if (state.to) update(restart({ from: state.to, to: state.from, status: '' }))
 }
 $('follow-up').onsubmit = (event) => {
   event.preventDefault()
@@ -374,7 +425,10 @@ $('follow-up').onsubmit = (event) => {
 $('emergency').onclick = () => actions.goTo(EMERGENCY)
 $('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '', typing: NOT_TYPING })
 $('resume').onclick = () => update({ page: 'guide', status: '', typing: NOT_TYPING })
-$('end').onclick = () => update(restart({ to: null, page: 'home', status: '' }))
+$('end').onclick = () => {
+  nextTurn('to')
+  update(restart({ to: null, page: 'home', status: '' }))
+}
 $('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, ...whereNow() }))
 $('previous').onclick = () => actions.goToStep(state.step - 1)
 $('next').onclick = () => actions.goToStep(state.step + 1)

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
 import { createApp } from '../api/app.js'
 import { claudeRequest, readClaude } from '../api/claude.js'
-import { bedrockRequest, checkAnswer, readBedrock, SYSTEM_PROMPT } from '../api/understand.js'
+import {
+  bedrockRequest, checkAnswer, describeQuestion, readBedrock, SYSTEM_PROMPT,
+} from '../api/understand.js'
 
 const fakeAws = (overrides = {}) => ({
   understand: async () => ({ to: 'blood-bank', reply: 'ok' }),
@@ -25,7 +27,7 @@ const call = async (method, path, body, aws = fakeAws()) => {
   return { status: response.statusCode, body: isJson ? JSON.parse(response.body) : response.body }
 }
 
-const ANSWER = { from: '', to: '', stairs: 'keep', closed: [], opened: [], reply: 'x' }
+const ANSWER = { from: '', to: '', stairs: 'keep', way: 'keep', closed: [], opened: [], reply: 'x' }
 
 test('ask returns the place the model picked', async () => {
   const { status, body } = await call('POST', '/api/ask', { text: 'khoon chahiye', lang: 'hi' })
@@ -53,6 +55,24 @@ test('"the way ahead" becomes the next stretch of the route, or nothing without 
   const answer = { ...ANSWER, closed: ['ahead'] }
   assert.deepEqual(checkAnswer(answer, { onRoute: ['a0:-5|reception', 'lift-a1'] }).closed, ['a0:-5|reception'])
   assert.deepEqual(checkAnswer(answer).closed, [])
+})
+
+test('a lift as start or destination is the one on the floor of the visitor', () => {
+  const from = { id: 'icu', floor: 2 }
+  assert.equal(checkAnswer({ ...ANSWER, to: 'lift-a2' }, { from }).to, 'a2:25')
+  assert.equal(checkAnswer({ ...ANSWER, to: 'lift-a2' }).to, 'a0:25')
+})
+
+test('the model is told what is near, without closed lifts, and how far it is', () => {
+  const question = {
+    task: 'ask', text: 'toilet', lang: 'hi', closed: ['lift-a1'],
+    from: { id: 'reception', name: 'Reception', floor: 0 }, to: { id: 'icu', name: 'ICU' },
+  }
+  const text = describeQuestion(question)
+  assert.match(text, /Toilets, nearest first: a001 \(60 m, 2 min\)/)
+  assert.match(text, /Lifts, nearest first: lift-a1 \(5 m/)
+  assert.match(text, /Reported closed: lift-a1/)
+  assert.match(text, /Shortest way to there: \d+ m/)
 })
 
 test('the model knows rooms, lifts and stairs, but no corridor points', () => {

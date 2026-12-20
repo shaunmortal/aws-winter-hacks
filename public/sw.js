@@ -1,5 +1,5 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
-const CACHE = 'wayfinder-v6'
+const CACHE = 'wayfinder-v7'
 const APP_FILES = [
   '/', '/styles.css', '/app.js', '/panels.js', '/guide.js', '/plan.js', '/rooms.js', '/building.js', '/directions.js', '/map.js',
   '/media.js', '/route.js', '/search.js', '/message.js', '/strings.js', '/icon.svg', '/icons.svg',

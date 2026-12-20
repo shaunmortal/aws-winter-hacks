@@ -1,7 +1,7 @@
 // Finding places on the phone, without internet: by name, need or room number, in Hindi, English
 // or Hinglish, also with spelling mistakes and while the word is still being typed.
 const QUALITY = { exact: 1, number: 0.9, start: 0.6, longer: 0.6, misspelt: 0.4 }
-const MIN_LETTERS = { sure: 3, longer: 4, misspelt: 4, misspeltStart: 5, sureMisspelt: 6 }
+const MIN_LETTERS = { longer: 4, misspelt: 4, misspeltStart: 5 }
 const KEEP_FROM_BEST = 0.4 // weaker matches than this part of the best one are left out
 
 /** Lower case, no punctuation, "A 012" and "A-012" as "a012". NFC writes ढ़ in one way only. */
@@ -29,9 +29,6 @@ const FILLER_WORDS = new Set(wordsOf(`
   paas pas najdeek sabse kamra kamre raasta rasta wala wali bhai bhaiya didi sir madam hello
   कहां कहाँ किधर है हैं हो रहा रही का के की को से में मुझे हमें हम हूं जाना मिलेगा मिलेगी चाहिए करना कराना लेना
   दिखाना बताओ पास नजदीक सबसे कमरा रूम नंबर रास्ता वाला वाली`))
-
-// Said next to the real need, as in "eye doctor". They do not have to fit the place.
-const SIDE_WORDS = new Set(['doctor', 'dr', 'opd', 'department', 'vibhag', 'डॉक्टर', 'ओपीडी', 'विभाग'])
 
 const importantWords = (text) => {
   const words = wordsOf(text)
@@ -65,7 +62,7 @@ const numberQuality = (word, number) => {
 
 const spellingQuality = (word, known) => {
   if (word === known) return QUALITY.exact
-  if (known.startsWith(word)) return QUALITY.start + 0.3 * (word.length / known.length)
+  if (known.startsWith(word)) return QUALITY.start + 0.1 * (word.length / known.length)
   return known.length >= MIN_LETTERS.longer && word.startsWith(known) ? QUALITY.longer : 0
 }
 
@@ -114,7 +111,8 @@ const knownWordsFor = (word, words) => {
 // Rooms like "General OPD Doctor" show up once for each floor of a block, a lift once for all floors.
 const groupOf = ({ id, group, block, floor, shaft }) => shaft ?? (group ? `${block}${floor} ${group}` : id)
 
-const rank = (text, places, metresTo) => {
+/** Best match first, equally good ones by `metresTo(id)`. */
+export const searchPlaces = (text, places, metresTo = () => 0) => {
   const query = importantWords(text)
   const { entries, words } = indexOf(places)
   const perWord = query.map((word) => {
@@ -122,17 +120,12 @@ const rank = (text, places, metresTo) => {
     const scores = entries.map(({ weights }) =>
       known.reduce((best, [other, quality]) => Math.max(best, quality * (weights.get(other) ?? 0)), 0))
     const places = new Set(entries.filter((_, i) => scores[i] > 0).map(({ place }) => groupOf(place))).size
-    const isWritten = known.some(([, quality]) => quality > QUALITY.misspelt)
-    const isClear = word.length >= (isWritten ? MIN_LETTERS.sure : MIN_LETTERS.sureMisspelt) ||
-      known.some(([, quality]) => quality === QUALITY.exact)
     // A word that fits many places, like "ward", says less than one that fits a single place.
-    return { word, scores, rarity: 1 / (1 + Math.log2(Math.max(1, places))), isClear }
+    return { scores, rarity: 1 / (1 + Math.log2(Math.max(1, places))) }
   })
   const found = entries.map(({ place }, i) => ({
     place,
     score: perWord.reduce((sum, { scores, rarity }) => sum + scores[i] * rarity, 0),
-    isSure: perWord.some(({ scores }) => scores[i] > 0) && perWord.every(({ word, scores, isClear }) =>
-      (isClear && scores[i] > 0) || (perWord.length > 1 && SIDE_WORDS.has(word))),
   }))
   const best = Math.max(0, ...found.map(({ score }) => score))
   const isByNumber = query.some((word) => /\d/.test(word))
@@ -145,14 +138,13 @@ const rank = (text, places, metresTo) => {
       seen.add(groupOf(place))
       return isNew
     })
+    .map(({ place }) => place)
 }
 
-/** Best match first, equally good ones by `metresTo(id)`. */
-export const searchPlaces = (text, places, metresTo = () => 0) =>
-  rank(text, places, metresTo).map(({ place }) => place)
-
-/** The best place when every word of the text fits it, else null: then it is a sentence for the AI. */
-export const surePlace = (text, places, metresTo = () => 0) => {
-  const [best] = rank(text, places, metresTo)
-  return best?.isSure ? best.place : null
+/** The best place when the text is nothing but its name or number, else null. */
+export const namedPlace = (text, places, metresTo) => {
+  const [best] = searchPlaces(text, places, metresTo)
+  const isName = best && [best.name, best.hi, best.number ?? '', ...best.aliases]
+    .some((term) => clean(term) === clean(text))
+  return isName ? best : null
 }

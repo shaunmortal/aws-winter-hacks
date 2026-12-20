@@ -7,10 +7,14 @@ const QUESTION = /\?|^\s*(is|are|was|does|which|where|when)\b|\b(kya|kab|kaunsi|
 const SHAFT_WORDS = { lift: /\b(lift|elevator)\b|लिफ्ट/, stairs: /\b(stairs|staircase|seedhi|sidhi|seedhiyan)\b|सीढ/ }
 const AHEAD_WORDS = /\b(raasta|rasta|corridor|galiyara|way|path)\b|रास्ता|गलियारा/
 const GOING_WORDS = /\b(jana|jaana|jaunga|jaungi|go|going)\b|जाना|जाऊं/
+// Help must be fast here, so this does not depend on the search or on the AI.
+const EMERGENCY_WORDS = new RegExp([
+  '\\b(chest pain|heart attack|behosh|unconscious|faint\\w*|(seene|sine|chhati|chati) (mein|me) .*dard)\\b',
+  '\\b(saans|sans) .*(nahi|takleef|dikkat|phool)', '\\b(can ?t|cannot|not|trouble|difficulty) breath',
+  '(सीने|छाती) में .*दर्द', 'सांस .*(नहीं|तकलीफ|दिक्कत|फूल)', 'बेहोश', 'दिल का दौरा',
+].join('|'))
+const WARM_WORDS = /\b(garam raasta|garam rasta|garam raaste|garam raste|warm way|thand se bach\w*)\b|गरम रास्त|ठंड से बच/
 const NO_STAIRS_WORDS = /\b(wheelchair|wheel chair|stretcher)\b|व्हीलचेयर|स्ट्रेचर/
-
-/** Whether a text is about something being closed, so it is not the name of a place. */
-export const isAboutClosing = (text) => CLOSED_WORDS.test(clean(text))
 
 // "Reception se blood bank", "pharmacy से lab", "from A012 to canteen"
 const splitTrip = (text) => {
@@ -36,15 +40,17 @@ const readReport = (text, query, { shafts, onRoute }) => {
 }
 
 /**
- * Answers like the AI does: { from, to, stepFree, closed, opened }. `isUnclear` means that it is
+ * Answers like the AI does: { from, to, stepFree, warm, closed, opened }. `isUnclear` means that it is
  * about lifts or stairs, but a question, or without saying which one.
  * `onRoute` are the ids of everything on the current way that can be closed, next one first.
  */
 export function readMessage(text, { places, shafts, onRoute, metresTo }) {
-  const nothing = { from: null, to: null, stepFree: null, closed: [], opened: [], isUnclear: false }
+  const nothing = { from: null, to: null, stepFree: null, warm: null, closed: [], opened: [], isUnclear: false }
   const query = clean(text)
   const report = readReport(text, query, { shafts, onRoute })
   if (report) return { ...nothing, ...report }
+  if (EMERGENCY_WORDS.test(query)) return { ...nothing, to: 'emergency' }
+  if (WARM_WORDS.test(query)) return { ...nothing, warm: true }
   const find = (part) => searchPlaces(part, places, metresTo)[0]?.id ?? null
   const stepFree = NO_STAIRS_WORDS.test(query) ? true : null
   const [from, to] = (splitTrip(text) ?? []).map(find)

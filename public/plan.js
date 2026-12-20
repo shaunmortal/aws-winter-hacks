@@ -2,6 +2,9 @@
 import { directions } from './directions.js'
 import { closuresOn, explore, findRoute } from './route.js'
 
+const WALKING_METRES_PER_MINUTE = 50
+export const minutesFor = (metres) => Math.max(1, Math.ceil(metres / WALKING_METRES_PER_MINUTE))
+
 const NO_PLAN = { ways: null, path: [], steps: [], avoided: [], extraMetres: 0 }
 
 /** `closed` is a set of ids of lifts, stairs and links. */

@@ -1,10 +1,8 @@
 // Draws the step-by-step guide: one big step, why the way has changed, and what can be reported.
 import { $, create, roomAt } from './panels.js'
+import { minutesFor } from './plan.js'
 
-const WALKING_METRES_PER_MINUTE = 50
 const ICONS = 'icons.svg'
-
-const minutesFor = (metres) => Math.max(1, Math.ceil(metres / WALKING_METRES_PER_MINUTE))
 
 const wayCard = ({ name, route, kind, isChosen, t, onPick }) => {
   const card = create('button', { type: 'button', className: `way-card way-${kind}`, onclick: onPick },
