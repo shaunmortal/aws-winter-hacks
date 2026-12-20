@@ -1,5 +1,5 @@
 // Reads short messages with fixed rules, for when the AI cannot be reached.
-import { clean, searchPlaces } from './search.js'
+import { clean, surePlace } from './search.js'
 
 const CLOSED_WORDS = /\b(band|bandh|kharab|closed|broken|blocked|not working|out of order)\b|बंद|ख़राब|खराब/
 const OPEN_WORDS = /\b(chalu|chaalu|khul|khula|khuli|open|working|fixed)\b|चालू|खुल/
@@ -7,11 +7,20 @@ const QUESTION = /\?|^\s*(is|are|was|does|which|where|when)\b|\b(kya|kab|kaunsi|
 const SHAFT_WORDS = { lift: /\b(lift|elevator)\b|लिफ्ट/, stairs: /\b(stairs|staircase|seedhi|sidhi|seedhiyan)\b|सीढ/ }
 const AHEAD_WORDS = /\b(raasta|rasta|corridor|galiyara|way|path)\b|रास्ता|गलियारा/
 const GOING_WORDS = /\b(jana|jaana|jaunga|jaungi|go|going)\b|जाना|जाऊं/
-// Help must be fast here, so this does not depend on the search or on the AI.
+// Help must be fast here, so this does not depend on the search or on the AI. The words of one
+// emergency have to be near each other: "khoon ki jaanch" at the start of a long question is none.
+const NEAR = '(\\S+ ){0,3}'
 const EMERGENCY_WORDS = new RegExp([
-  '\\b(chest pain|heart attack|behosh|unconscious|faint\\w*|(seene|sine|chhati|chati) (mein|me) .*dard)\\b',
-  '\\b(saans|sans) .*(nahi|takleef|dikkat|phool)', '\\b(can ?t|cannot|not|trouble|difficulty) breath',
-  '(सीने|छाती) में .*दर्द', 'सांस .*(नहीं|तकलीफ|दिक्कत|फूल)', 'बेहोश', 'दिल का दौरा',
+  `\\b(chest pain|heart attack|behosh|unconscious|faint\\w*|(seene|sine|chhati|chati) (mein|me) ${NEAR}dard)\\b`,
+  `\\b(saans|sans) ${NEAR}(nahi|takleef|dikkat|phool)`,
+  '\\b((can ?t|cannot|not|trouble|difficulty)( in)?|(not|un) ?able to) breath',
+  `(सीने|छाती) में ${NEAR}दर्द`, `सांस ${NEAR}(नहीं|तकलीफ|दिक्कत|फूल)`, 'बेहोश', 'दिल का दौरा',
+  '\\b(saanp|saap|sanp|snake)\\b', 'सा[ंँ]प', '\\b(accident|poison\\w*|zeher|zahar|jahar|seizure\\w*|mirgi)\\b',
+  'एक्सीडेंट|दुर्घटना|ज\u093c?हर खा|मिर्गी', '\\b(heavy|non ?stop|too much) bleeding\\b',
+  `\\b(khoon|khun) ${NEAR}((beh|bah)(ta|ti|na)?|nikal|ruk|band nah\\w*)\\b`, `खून ${NEAR}(बह( |त[ाेी]|ना|$)|निकल|रुक)`,
+  `\\b(current|bijli) ${NEAR}lag( ga| gy|a\\b)`, 'करंट',
+  `\\b(muh|munh|mouth|face) ${NEAR}(tedha|terha|latak|crooked|droop)`, `मु[ंँ]ह ${NEAR}(टेढ|लटक)`,
+  `\\bbol\\w* ${NEAR}achanak\\b|\\bachanak ${NEAR}bol`,
 ].join('|'))
 const WARM_WORDS = /\b(garam raasta|garam rasta|garam raaste|garam raste|warm way|thand se bach\w*)\b|गरम रास्त|ठंड से बच/
 const NO_STAIRS_WORDS = /\b(wheelchair|wheel chair|stretcher)\b|व्हीलचेयर|स्ट्रेचर/
@@ -27,6 +36,8 @@ const shaftIn = (query, shafts, onRoute) => {
     new RegExp(`\\b${s.id.split('-')[1]}\\b`).test(query))
   return named ?? onRoute.map((id) => shafts.find((s) => s.id === id)).find((s) => s && SHAFT_WORDS[s.type].test(query))
 }
+
+export const isEmergency = (text) => EMERGENCY_WORDS.test(clean(text))
 
 /** What a message reports as closed or open again, or null when it is about something else. */
 const readReport = (text, query, { shafts, onRoute }) => {
@@ -49,9 +60,9 @@ export function readMessage(text, { places, shafts, onRoute, metresTo }) {
   const query = clean(text)
   const report = readReport(text, query, { shafts, onRoute })
   if (report) return { ...nothing, ...report }
-  if (EMERGENCY_WORDS.test(query)) return { ...nothing, to: 'emergency' }
+  if (isEmergency(text)) return { ...nothing, to: 'emergency' }
   if (WARM_WORDS.test(query)) return { ...nothing, warm: true }
-  const find = (part) => searchPlaces(part, places, metresTo)[0]?.id ?? null
+  const find = (part) => surePlace(part, places, metresTo)?.id ?? null
   const stepFree = NO_STAIRS_WORDS.test(query) ? true : null
   const [from, to] = (splitTrip(text) ?? []).map(find)
   const isTrip = from && (to || GOING_WORDS.test(query))

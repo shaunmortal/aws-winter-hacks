@@ -50,7 +50,9 @@ export const renderLive = ({ guide, kind, isFacing, isWaiting }, names) => {
   setText('live-text', needsFacing ? t.live.face : instructionFor(guide, names))
   const hasArrived = guide.kind === 'arrive' && guide.metres === 0
   setText('live-rest', hasArrived ? '' : t.live.rest(Math.round(guide.rest), minutesFor(guide.rest)))
-  $('live-go').hidden = !needsFacing && !isWaiting
-  setText('live-go', needsFacing ? t.live.ready : t.live.onFloor(t.floors[guide.level] ?? ''))
-  $('pad').hidden = kind !== 'pad' || isWaiting
+  const isDone = hasArrived && (kind === 'real' || kind === 'pad')
+  $('live-go').hidden = !needsFacing && !isWaiting && !isDone
+  const goText = isDone ? t.live.whereNext : t.live.onFloor(t.floors[guide.level] ?? '')
+  setText('live-go', needsFacing ? t.live.ready : goText)
+  $('pad').hidden = kind !== 'pad' || isWaiting || isDone
 }

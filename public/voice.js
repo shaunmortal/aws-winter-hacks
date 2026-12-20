@@ -13,6 +13,7 @@ export const createVoice = (fetchMp3) => {
   }
 
   const sayOnPhone = (text, lang) => {
+    if (!globalThis.speechSynthesis) return // some browsers inside other apps have no voice
     const speech = new SpeechSynthesisUtterance(text)
     speech.lang = lang === 'hi' ? 'hi-IN' : 'en-IN'
     speechSynthesis.cancel()
@@ -24,7 +25,7 @@ export const createVoice = (fetchMp3) => {
     unlock: () => {
       player.src = SILENCE
       player.play().catch((error) => console.warn('Sound is locked:', error.message))
-      speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(' '), { volume: 0 }))
+      globalThis.speechSynthesis?.speak(Object.assign(new SpeechSynthesisUtterance(' '), { volume: 0 }))
     },
     /** A newer text takes the place of an older one. */
     say: async (text, lang) => {
@@ -44,7 +45,7 @@ export const createVoice = (fetchMp3) => {
     hush: () => {
       latest += 1
       player.pause()
-      speechSynthesis.cancel()
+      globalThis.speechSynthesis?.cancel()
     },
     prepare: async (texts, lang) => {
       try {

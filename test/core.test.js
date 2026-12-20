@@ -117,10 +117,11 @@ test('a closed lift elsewhere changes nothing', () => {
   assert.deepEqual(plan.avoided, [])
 })
 
-test('a room behind a closed corridor has no way, and the plan says what is closed', () => {
+test('when everything is reported closed, people see the usual way with a warning', () => {
   const [key] = closuresOn(BUILDING, makePlan(BUILDING, TRIP).path).slice(-1)
   const plan = makePlan(BUILDING, { ...TRIP, closed: new Set([key]) })
-  assert.equal(plan.ways, null)
+  assert.equal(plan.isBlocked, true)
+  assert.deepEqual(plan.path, makePlan(BUILDING, TRIP).path)
   assert.deepEqual(plan.avoided, [key])
   assert.match(closureName(key).name, /Maternity Ward/)
 })

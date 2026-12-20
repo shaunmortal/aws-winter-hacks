@@ -1,5 +1,6 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
-const CACHE = 'wayfinder-v12'
+const CACHE = 'wayfinder-v13'
+const PATIENCE_MS = 4000
 // The files of `npm run build`. From the unbundled sources this list cannot be saved, and the app
 // simply needs the internet.
 const APP_FILES = [
@@ -26,16 +27,29 @@ self.addEventListener('activate', (event) => {
 // Saved by path, because a QR link such as /?at=reception is the same page as /
 const fetchAndSave = async (request, path) => {
   const response = await fetch(request)
-  if (response.status >= 500) throw new Error(`Server is busy: ${response.status}`) // the saved copy helps
-  if (response.ok) await (await caches.open(CACHE)).put(path, response.clone())
+  if (response.status >= 500 || response.status === 429) throw new Error(`Server is busy: ${response.status}`) // the saved copy helps
+  if (response.ok) {
+    const copy = response.clone()
+    caches.open(CACHE).then((cache) => cache.put(path, copy))
+      .catch((error) => console.warn('Not saved on this phone:', error.message)) // storage can be full
+  }
   return response
 }
+
+// With one bar of signal a request can hang for minutes, so the saved copy takes over after a while.
+const savedAfter = (path, ms) => new Promise((resolve) => {
+  setTimeout(async () => {
+    const saved = await caches.match(path)
+    if (saved) resolve(saved)
+  }, ms)
+})
 
 self.addEventListener('fetch', (event) => {
   const { pathname, origin } = new URL(event.request.url)
   const isAppFile = event.request.method === 'GET' && origin === location.origin &&
     !pathname.startsWith('/api/')
   if (!isAppFile) return
-  event.respondWith(fetchAndSave(event.request, pathname).catch(async () =>
-    (await caches.match(pathname)) ?? Response.error()))
+  const answer = fetchAndSave(event.request, pathname)
+    .catch(async () => (await caches.match(pathname)) ?? Response.error())
+  event.respondWith(Promise.race([answer, savedAfter(pathname, PATIENCE_MS)]))
 })

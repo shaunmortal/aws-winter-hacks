@@ -32,6 +32,18 @@ Resources:
         AttributeName: expiresAt
         Enabled: true
 
+  # Results of the test with real people, see benchmark/README.md. No names, nothing personal.
+  Trials:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -40,10 +52,13 @@ Resources:
         ThrottlingBurstLimit: 100
       # These call AI services, so a flood of them must not use up the budget or the other routes.
       RouteSettings:
-        POST /api/ask: &aiLimit { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 10 }
+        POST /api/ask: &aiLimit { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5 }
         POST /api/photo: *aiLimit
         POST /api/listen: *aiLimit
-        POST /api/speak: { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 20 }
+        POST /api/speak: { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 20 }
+        POST /api/reports: { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5 }
+        POST /api/trials: { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 10 }
+        GET /api/trials: { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10 }
 
   App:
     Type: AWS::Serverless::Function
@@ -57,6 +72,7 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref Reports
+          TRIALS_TABLE_NAME: !Ref Trials
           MODEL_ID: !Ref ModelId
           CLAUDE_KEY_NAME: !Ref ClaudeKeyName
           USE_TRANSCRIBE: !Ref UseTranscribe
@@ -66,6 +82,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Scan]
               Resource: !GetAtt Reports.Arn
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:Scan]
+              Resource: !GetAtt Trials.Arn
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
@@ -87,6 +106,9 @@ Resources:
         Photo: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/photo } }
         Listen: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/listen } }
         Speak: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/speak } }
+        Report: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/reports } }
+        Results: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /api/trials } }
+        Trial: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/trials } }
 
 Outputs:
   Url:

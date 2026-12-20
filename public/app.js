@@ -5,7 +5,7 @@ import { createLive } from './live.js'
 import { commonSayings, renderLive, sayingFor } from './live-view.js'
 import { drawMap } from './map.js'
 import { createMiniMap } from './mini-map.js'
-import { readMessage } from './message.js'
+import { isEmergency, readMessage } from './message.js'
 import { canRecognize, photoToJpeg, startRecognition, startRecording } from './media.js'
 import { $, renderPages, renderStageTools, renderText } from './panels.js'
 import { distancesFrom, makePlan, nodeBeforeStep, wayFrom } from './plan.js'
@@ -17,7 +17,11 @@ import { createVoice } from './voice.js'
 
 const QUICK_PLACES = ['reception', 'pharmacy', 'lab', 'xray', 'blood-bank', 'eye-opd']
 const EMERGENCY = 'emergency'
-const API_TIMEOUT_MS = 20_000
+const API_TIMEOUT_MS = 12_000
+const PHOTO_TIMEOUT_MS = 22_000
+const VOICE_TIMEOUT_MS = 3_000 // then the phone's own voice speaks
+const NEWS_MS = 7_000
+const MOST_AT_ONCE = 2 // ways that one message may close, more than that has to be tapped
 const REPORTS_REFRESH_MS = 8_000
 const ZOOM_STEP = 1.35
 // The landing page walks this way with every lift open, whatever has been reported closed.
@@ -68,8 +72,12 @@ let typedFrom = Promise.resolve(true) // whether the start that was typed last h
 const t = () => STRINGS[state.lang]
 const nameOf = (place) => (state.lang === 'hi' ? place.hi : place.name)
 const update = (patch) => {
+  const isNews = patch.status && patch.status !== state.status
   state = { ...state, ...patch }
   render()
+  if (!isNews || !state.live) return
+  // It lies on the picture of somebody who is walking, so it goes away again.
+  setTimeout(() => { if (state.live && state.status === patch.status) update({ status: '' }) }, NEWS_MS)
 }
 const isLanding = () => state.page === 'landing'
 const plan = () => makePlan(BUILDING, isLanding() ? { ...state, ...LANDING } : state)
@@ -78,15 +86,18 @@ const nextTurn = (field) => {
   const mine = turns[field]
   return () => turns[field] === mine
 }
-const search = (text) => searchPlaces(text, BUILDING.places, distancesFrom(BUILDING, state))
+const search = (text) => {
+  const found = searchPlaces(text, BUILDING.places, distancesFrom(BUILDING, state))
+  return isEmergency(text) ? [placeById.get(EMERGENCY), ...found.filter(({ id }) => id !== EMERGENCY)] : found
+}
 const named = (text) => namedPlace(text, BUILDING.places, distancesFrom(BUILDING, state))
 
-const api = async (path, body) => {
+const api = async (path, body, timeout = API_TIMEOUT_MS) => {
   const response = await fetch(`/api/${path}`, {
     method: body ? 'POST' : 'GET',
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   })
   const result = await response.json()
   if (!result.success) throw new Error(result.error)
@@ -100,7 +111,11 @@ const whereNow = (changes = {}) => {
   if (edge) return wayFrom(BUILDING, edge, { ...state, ...changes })
   const current = plan()
   const node = nodeBeforeStep(current, state.step)
-  if (node < 1 || !current.path[node]) return { from: state.from, cameFrom: state.cameFrom, through: state.through }
+  if (node < 1 || !current.path[node]) {
+    return state.through
+      ? wayFrom(BUILDING, { at: state.from, next: state.through }, { ...state, ...changes })
+      : { from: state.from, cameFrom: state.cameFrom, through: null }
+  }
   return { from: current.path[node], cameFrom: current.path[node - 1], through: null }
 }
 
@@ -118,8 +133,9 @@ const restart = (patch = {}) => ({
 const actions = {
   goTo: (to, patch = {}) => {
     nextTurn('to')
+    const here = isLanding() ? {} : whereNow({ to, warm: false }) // before the guidance stops
     stopLive()
-    update(restart({ to, status: '', page: 'guide', warm: false, ...patch }))
+    update(restart({ ...here, to, status: '', page: 'guide', warm: false, ...patch }))
     document.querySelector('main').scrollTo({ top: 0 })
     window.scrollTo({ top: 0 })
   },
@@ -146,7 +162,13 @@ const applyClosures = (closures, patch = {}) => {
   const [before, here] = [plan().path.join(), whereNow({ closed })]
   state = { ...state, closures, closed }
   const isNewWay = state.to !== null && plan().path.join() !== before
-  update(isNewWay ? restart({ ...here, typing: state.typing, ...patch }) : patch)
+  if (!isNewWay) return update(patch)
+  const { avoided, extraMetres } = plan()
+  const names = avoided.map((id) => nameOf(closureName(id))).join(', ')
+  // Somebody who is walking sees only the picture, so it has to say why the way is new.
+  const news = state.live && names ? { status: t().detour(names, extraMetres) } : {}
+  if (state.live) sayFirst = `${t().live.newWay} `
+  update(restart({ ...here, typing: state.typing, ...patch, ...news }))
 }
 
 /** Sends reports that are still on this phone, then gets what everybody has reported. */
@@ -157,6 +179,7 @@ const syncReports = async () => {
       await api('reports', one)
       unsent = unsent.filter((other) => other !== one)
     }
+    if (sending.length > 0 && state.status === t().onlyHere) update({ status: t().reported })
     const { closed, ...server } = await api('reports')
     canTranscribe = server.canTranscribe
     const isNews = JSON.stringify(closed) !== JSON.stringify(state.closures)
@@ -181,16 +204,17 @@ const report = async (ids, isClosed, reply) => {
 // The AI or the offline reader says what a message means. The way itself is found on the map.
 const applyAnswer = async ({ from, to, stepFree, warm, closed, opened, reply }) => {
   const changes = {
-    ...(from && { from }), ...(to && { to, warm: false }),
+    ...(from && { from }), ...(to && { to, warm: to === state.to && state.warm }),
     ...(stepFree !== null && { stepFree }), ...(warm !== null && { warm }),
   }
   const hasChanges = Object.keys(changes).length > 0
   if (!hasChanges && closed.length + opened.length === 0) return update({ status: reply || t().notFound })
   if (hasChanges) {
-    const start = state.page === 'guide' && !from ? whereNow(changes) : { from: state.from }
+    const start = from ? {} : whereNow(changes)
     const page = to || state.to ? 'guide' : state.page
     update(restart({ ...start, page, status: reply, ...changes }))
   }
+  if (closed.length > MOST_AT_ONCE) return update({ page: 'closures', status: t().whichOne })
   if (closed.length > 0) await report(closed, true, reply)
   if (opened.length > 0) await report(opened, false, reply)
 }
@@ -266,16 +290,19 @@ const submitTrip = async () => {
 }
 
 const readPhoto = async (file, task) => {
+  const isMyTurn = nextTurn(task === 'slip' ? 'to' : 'from')
   update({ status: t().reading })
   try {
     const { from, to, reply } = await api('photo', {
       image: await photoToJpeg(file), task, lang: state.lang,
-    })
+    }, PHOTO_TIMEOUT_MS)
+    if (!isMyTurn()) return
     if (task === 'slip' && to) actions.goTo(to, { status: reply })
     else if (task === 'sign' && from) actions.setFrom(from, t().youAreAt(nameOf(placeById.get(from))))
     else update({ status: reply || t().notFound })
   } catch (error) {
     console.warn('Photo could not be read:', error.message)
+    if (!isMyTurn()) return
     update({ status: t().failed })
   }
 }
@@ -303,9 +330,11 @@ const toggleMic = async () => {
     return update({ status: t().noMic })
   }
   update({ status: t().listening })
+  const isMyTurn = nextTurn('to')
   try {
     const text = await recording.text
     recording = null
+    if (!isMyTurn()) return update({})
     if (!text) return update({ status: t().notFound })
     if (state.page === 'guide') $('message').value = text
     else {
@@ -320,7 +349,7 @@ const toggleMic = async () => {
   }
 }
 
-const voice = createVoice(async (text, lang) => (await api('speak', { text, lang })).mp3)
+const voice = createVoice(async (text, lang) => (await api('speak', { text, lang }, VOICE_TIMEOUT_MS)).mp3)
 
 // The person has reached a place, so the guide moves on to the step that follows it.
 const followWalk = (node) => {
@@ -372,7 +401,6 @@ const openApp = () => {
   if (!isLanding()) return
   landing.stop()
   view3d?.setPerson(null)
-  history.replaceState(null, '', `?${new URLSearchParams({ app: '', lang: state.lang })}`)
   update(restart({ page: 'home', to: null, mode: '3d', status: '' }))
   window.scrollTo({ top: 0 })
   $('home-title').focus({ preventScroll: true }) // the button that was pressed is gone
@@ -395,11 +423,17 @@ const findSensors = async () => {
   }
 }
 
+let isStarting = false
 /** Called from a tap, because phones ask for one before they open sensors and sound. */
 const startLive = async (wanted) => {
+  if (isStarting) return
+  isStarting = true
   voice.unlock()
   stopLive()
-  const sensors = wanted === 'real' ? await findSensors() : null
+  if (wanted === 'real') update({ status: t().live.starting })
+  const sensors = wanted === 'real' ? await findSensors().finally(() => { isStarting = false }) : null
+  isStarting = false
+  if (state.page !== 'guide') return sensors?.close() // the person has gone on meanwhile
   const kind = wanted === 'real' && !sensors ? 'pad' : wanted
   const current = plan()
   if (current.path.length < 2) return sensors?.close()
@@ -445,6 +479,15 @@ const renderStage = (current) => {
   renderPreview(path, steps, node)
 }
 
+// A phone may drop the page while the camera is open. Loaded again, it goes on with the same way.
+let address = ''
+const keepAddress = () => {
+  const wanted = new URLSearchParams({ app: '', at: state.from, ...(state.to && { to: state.to }), lang: state.lang }).toString()
+  if (wanted === address) return
+  address = wanted
+  history.replaceState(null, '', `?${wanted}`)
+}
+
 function render() {
   const current = plan()
   if (state.live && current.path.length < 2) stopLive()
@@ -452,8 +495,9 @@ function render() {
   const metresTo = distancesFrom(BUILDING, state)
   const shared = {
     state, t: t(), nameOf, actions, metresTo, closureName, shafts: BUILDING.shafts,
-    from: placeById.get(state.from), to: placeById.get(state.to),
+    from: placeById.get(state.page === 'home' ? whereNow().from : state.from), to: placeById.get(state.to),
   }
+  if (!isLanding()) keepAddress()
   renderText({ ...shared, isRecording: recording !== null })
   renderPages({
     ...shared, rooms, search, quick: QUICK_PLACES.map((id) => placeById.get(id)),
@@ -566,7 +610,13 @@ $('live-stop').onclick = () => {
   stopLive()
   update({ status: '' })
 }
-$('live-go').onclick = () => (live.isFacing() ? live.changeFloor() : live.face())
+$('live-go').onclick = () => {
+  if (!live.isFacing()) return live.face()
+  if (!live.hasArrived()) return live.changeFloor()
+  stopLive() // the next desk starts from this one
+  update(restart({ from: state.to, to: null, page: 'home', status: t().youAreAt(nameOf(placeById.get(state.to))) }))
+  $('to').focus()
+}
 $('mini').onclick = () => update({ mode: '3d' })
 document.querySelectorAll('[data-turn]').forEach((button) => {
   button.onclick = () => live.turn(button.dataset.turn)

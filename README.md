@@ -4,13 +4,26 @@ Find your way inside a big hospital, by the shortest way or by the warm one, and
 
 Built for Winter Hacks (WeMakeDevs × AWS Builder Center).
 
-**Try it:** https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com (scroll to take the walk from the gate to the lab, or add `/?app` to go straight to the app)
+**Try it:** https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/?lang=en (scroll to take the walk from the gate to the lab), or [straight to the app](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/?app&lang=en). Both also speak Hindi.
 
 On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parameter Store. Bedrock and Transcribe are built in but not yet open on our new AWS account, so Claude and the browser stand in for them (see [Deploy to AWS](#deploy-to-aws)).
 
 ## The problem
 
 In a large public hospital people walk from desk to desk with a slip in their hand. The signs are many, the buildings are joined by open courtyards, and on a winter night every wrong turn is a walk through the cold. When a lift is out of order, everybody finds out only when they stand in front of it.
+
+In exit interviews with 336 first-time outpatients at Gandhi Medical College, Bhopal, 41 % said they took more than 10 minutes to reach their destination ([2026](https://www.ijcmph.com/index.php/ijcmph/article/view/15904)). At Hamidia Hospital in the same city, a newspaper found more than 4 of the 13 lifts of one block closed, and 12 of them a week before ([2024](http://web.archive.org/web/20250319060652/https://www.dailypioneer.com/2024/state-editions/more-than-four-lifts-in-hamidia-hospital-non-functional.html)).
+
+## Does it help?
+
+| | Result |
+| --- | --- |
+| 120 patient sentences in Hindi, Hinglish and English | the AI finds the right room for 99 %, and never sends anybody to a wrong one. A room name word for word: 7.5 % |
+| 880 simulated walks with the bad sensors of a cheap phone | 98.5 % end at the right door, and all 75 wrong turns were noticed |
+| Trips through the winter cold | for 93 % of them there is a warmer way: 0 m instead of 25 m in the open |
+| Real people, signs against Wayfinder | [take the 3 minute test](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/trial.html), [results so far](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/trial.html?results) |
+
+How this was measured, the sources and the limits: [benchmark/README.md](benchmark/README.md). The scripts run with `npm run benchmark`.
 
 ## What it does
 
@@ -31,11 +44,11 @@ The route is always calculated on the map. The AI only reads what people say or 
 flowchart LR
   Phone["Phone: map, search, routes, 3D, steps and turns"] --> Api[Amazon API Gateway]
   Api --> Fn[AWS Lambda]
-  Fn --> Bedrock["Amazon Bedrock: messages and photos"]
-  Fn --> Transcribe["Amazon Transcribe: speech to text"]
+  Fn -. "built in, not open on our account yet" .-> Bedrock["Amazon Bedrock: messages and photos"]
+  Fn -. "built in, needs a paid plan" .-> Transcribe["Amazon Transcribe: speech to text"]
   Fn --> Polly["Amazon Polly: reads steps aloud"]
-  Fn --> Dynamo["Amazon DynamoDB: closed lifts and ways"]
-  Fn -. "while Bedrock does not answer" .-> Claude["Claude API, key in AWS Parameter Store"]
+  Fn --> Dynamo["Amazon DynamoDB: closed lifts and ways, test results"]
+  Fn -- "while Bedrock does not answer" --> Claude["Claude API, key in AWS Parameter Store"]
 ```
 
 | Part | Where |
@@ -47,6 +60,7 @@ flowchart LR
 | Live guidance: position, steps and turns of the phone, voice | `public/tracker.js`, `public/sensors.js`, `public/live*.js`, `public/voice.js` |
 | 3D view (Three.js) | `public/scene*.js` |
 | Landing page: the scrolled walk, its timing, fog and lamps | `public/landing.js`, `public/tour.js`, `public/scene-mood.js` |
+| Test with real people, signs against the app | `public/trial*`, `public/free-walk.js`, `api/trials.js` |
 | API | `api/app.js` |
 | AI question and the check of its answer | `api/understand.js` |
 | AWS resources (SAM) | `template.yaml` |
@@ -82,9 +96,10 @@ New AWS accounts start with limits, so the app has a way around each one:
 ## Limits
 
 - The hospital is made up. A real one needs its own floor plan.
-- GPS does not work indoors, so the app has to be told the start: type it, open a QR link such as `/?at=reception`, or take a photo of a sign. From there it counts steps of 0.7 m and corrects itself at every turn. On a long straight corridor it can be some metres off.
+- GPS does not work indoors, so the app has to be told the start: type it, open a QR link such as `/?at=reception`, or take a photo of a sign. From there it counts steps, learns at the first corner how long they are, and corrects itself at every turn. On a long straight corridor it can be some metres off.
 - Phones cannot feel a lift, so you confirm the new floor with one tap. Walking backwards without turning round is not noticed.
 - Steps and turns are worked out on the phone and are never sent anywhere.
+- A photo of a slip is made smaller on the phone and sent to the AI (Bedrock, today the Claude API) to be read. Wayfinder itself stores no photos and no messages.
 - Anyone can report a way as closed. Real use needs a staff login or several reports before a way is closed for everybody.
 - It gives no medical advice.
 

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
 import { createApp } from '../api/app.js'
+import { BUILDING } from '../public/building.js'
 import { claudeRequest, readClaude } from '../api/claude.js'
 import {
   bedrockRequest, checkAnswer, describeQuestion, readBedrock, SYSTEM_PROMPT, withBackup,
@@ -14,6 +15,8 @@ const fakeAws = (overrides = {}) => ({
   saveReport: async () => {},
   removeReport: async () => {},
   listReports: async () => [{ id: 'lift-a1', at: 1 }],
+  saveTrial: async () => {},
+  listTrials: async () => [],
   ...overrides,
 })
 
@@ -166,4 +169,27 @@ test('sends files compressed to browsers that accept it', async () => {
   })
   assert.equal(response.headers['content-encoding'], 'gzip')
   assert.match(gunzipSync(Buffer.from(response.body, 'base64')).toString(), /findRoute/)
+})
+
+test('a trial is saved only when it is complete', async () => {
+  const saved = []
+  const aws = fakeAws({ saveTrial: async (trial) => { saved.push(trial) } })
+  const walk = { seconds: 80, metres: 200, isFound: true }
+  const trial = {
+    id: '3f0c5f0e-8f5b-4b0e-9b1a-2f6d1c7a9e11', lang: 'hi', device: 'keys', lost: '5to15',
+    walks: [{ ...walk, mode: 'signs', to: 'cancer-opd' }, { ...walk, mode: 'app', to: 'burn-ward' }],
+  }
+  assert.equal((await call('POST', '/api/trials', trial, aws)).status, 200)
+  assert.equal((await call('POST', '/api/trials', { ...trial, walks: [] }, aws)).status, 400)
+  assert.deepEqual(saved, [trial])
+})
+
+test('a repeated place cannot make the question to the AI long, and a repeated start is no news', async () => {
+  const asked = []
+  const aws = fakeAws({ understand: async (question) => { asked.push(question); return {} } })
+  await call('POST', '/api/ask', { text: 'hello', onRoute: Array(5000).fill('lift-a1') }, aws)
+  assert.deepEqual(asked[0].onRoute, ['lift-a1'])
+  const from = BUILDING.places.find((p) => p.id === 'reception')
+  assert.equal(checkAnswer({ ...ANSWER, from: 'reception' }, { from, task: 'ask' }).from, null)
+  assert.equal(checkAnswer({ ...ANSWER, from: 'reception' }, { from, task: 'from' }).from, 'reception')
 })

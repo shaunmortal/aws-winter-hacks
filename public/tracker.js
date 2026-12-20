@@ -6,7 +6,13 @@ import { createWalk, walkPoints } from './walk-path.js'
 
 const AHEAD_DEGREES = 50 // still counts as walking that way
 const SNAP_METRES = 6 // how far the counted steps may be off when somebody turns
+const STRIDE_ERROR = 0.15 // and after a long straight way, this share of it
+const MOST_STRIDE_ERROR = 0.4 // more than this is not a matter of somebody's stride
+const EVIDENCE = 4 // for every metre to the side, the corner may be this much closer than we thought
+const STRIDE_LIMITS = { min: 0.5, max: 0.95 } // metres
+const LEARN_METRES = 15 // a shorter way says little about somebody's stride
 const STRAY_METRES = 4 // this far the wrong way, and the person has left the way
+const TOLD_BEFORE = 2 // metres before that, people hear that they missed the turn
 const ARRIVE_METRES = 1.5
 const DOOR_METRES = 5.5 // a last stretch this short leads from the corridor into the room
 // Lifts and stairs are north of their corridor.
@@ -64,9 +70,23 @@ export const createLine = (building, path) => {
   }
 }
 
-/** Where somebody is: so many metres along a line. */
-export const standAt = (line, metres) =>
-  ({ line, metres: Math.min(Math.max(metres, 0), line.walk.length), stray: NO_STRAY })
+/** Where somebody is: so many metres along a line. `counted` are the metres of their steps since
+ *  `from`, the last spot that was certain. */
+export const standAt = (line, wanted) => {
+  const metres = Math.min(Math.max(wanted, 0), line.walk.length)
+  return { line, metres, stray: NO_STRAY, from: metres, counted: 0 }
+}
+
+const stepTo = (me, metres, counted) =>
+  ({ ...standAt(me.line, metres), from: me.from, counted: me.counted + counted })
+
+/** A better guess of somebody's stride from a `lesson`: the real and the counted metres between
+ *  two certain spots. */
+export const learnStride = (stride, lesson) => {
+  if (!lesson || lesson.real < LEARN_METRES || lesson.counted < LEARN_METRES) return stride
+  const better = Math.round(((stride * lesson.real) / lesson.counted) * 100) / 100
+  return Math.min(STRIDE_LIMITS.max, Math.max(STRIDE_LIMITS.min, better))
+}
 
 const aroundHere = ({ line: { stretches }, metres }) => {
   const found = stretches.findIndex((s) => metres < s.end - 0.01)
@@ -79,34 +99,64 @@ export const bearingAt = (me) => aroundHere(me).here.bearing ?? INTO_SHAFT
 export const isAtShaft = (me) => aroundHere(me).here.bearing === null
 export const endOfShaft = (me) => aroundHere(me).here.end
 
-const turnsEarly = ({ metres }, { here, next }, heading) => Boolean(next) &&
-  here.end - metres <= SNAP_METRES && isAlong(heading, next.bearing ?? INTO_SHAFT)
+/** Still walking the old way at a corner: they have missed it, or their strides are short. */
+const walksPastCorner = (me, heading) => {
+  const { before, here } = aroundHere(me)
+  return Boolean(before) && before.bearing !== null && me.metres - here.start < 0.01 && isAlong(heading, before.bearing)
+}
+// Nobody can tell the two apart at once, so after a long way this gives people some metres.
+const strayLimit = (me, heading) =>
+  (walksPastCorner(me, heading) ? Math.max(STRAY_METRES, me.counted * STRIDE_ERROR) : STRAY_METRES)
+
+// A line with a `snap` of its own is for somebody whose steps are exact, so nothing is forgiven beyond it.
+const turnsEarly = (me, { here, next }, heading) => Boolean(next) && !walksPastCorner(me, heading) &&
+  here.end - me.metres <= (me.line.snap ?? Math.max(SNAP_METRES, (me.metres - me.from) * STRIDE_ERROR)) &&
+  isAlong(heading, next.bearing ?? INTO_SHAFT)
 
 /** One step of `stride` metres. In front of a lift or stairs steps do not count. */
-export const takeStep = (me, heading, stride) => {
+export const takeStep = (was, heading, stride) => {
+  const me = { ...was, lesson: undefined } // a lesson is learned once
   const { line, metres } = me
   const around = aroundHere(me)
   const { before, here, next } = around
   if (here.bearing === null) return me
-  if (isAlong(heading, here.bearing)) return standAt(line, Math.min(metres + stride, here.end))
-  if (turnsEarly(me, around, heading)) return standAt(line, here.end + (next.bearing === null ? 0 : stride))
+  if (isAlong(heading, here.bearing)) return stepTo(me, Math.min(metres + stride, here.end), stride)
+  if (turnsEarly(me, around, heading)) {
+    const corner = standAt(line, here.end + (next.bearing === null ? 0 : stride))
+    return { ...corner, lesson: { real: here.end - me.from, counted: me.counted } }
+  }
   if (isAlong(heading, here.bearing + 180) && metres > here.start) {
-    return standAt(line, Math.max(metres - stride, here.start))
+    return stepTo(me, Math.max(metres - stride, here.start), -stride)
   }
   const goesBackRoundTheCorner = before && before.bearing !== null &&
-    metres - here.start <= SNAP_METRES && isAlong(heading, before.bearing + 180)
+    metres - here.start <= (line.snap ?? SNAP_METRES) && isAlong(heading, before.bearing + 180)
   if (goesBackRoundTheCorner) return standAt(line, here.start - stride)
   const isSameWay = isAlong(heading, me.stray.heading)
   return { ...me, stray: { heading, metres: (isSameWay ? me.stray.metres : 0) + stride } }
 }
 
+/** Somebody who walks the way the next stretch goes, where no corridor is, has longer strides than
+ *  we thought and is round the corner already. Gives where they are, or null. */
+export const cornerAhead = (me) => {
+  const { line, metres, stray, from, counted } = me
+  if (line.snap !== undefined) return null
+  const { here, next } = aroundHere(me)
+  const isThere = stray.metres >= STRAY_METRES && next && !walksPastCorner(me, stray.heading) &&
+    isAlong(stray.heading, next.bearing ?? INTO_SHAFT) &&
+    here.end - metres <= Math.max(SNAP_METRES + stray.metres, Math.min(counted * MOST_STRIDE_ERROR, stray.metres * EVIDENCE))
+  if (!isThere) return null
+  const corner = standAt(line, here.end + (next.bearing === null ? 0 : Math.min(stray.metres, next.end - next.start)))
+  return { ...corner, lesson: { real: here.end - from, counted } }
+}
+
 /** When somebody has walked into another corridor: { at, next, metres } from `at` towards `next`. */
-export const findExit = (building, { line, metres, stray }) => {
-  if (stray.metres < STRAY_METRES) return null
+export const findExit = (building, me) => {
+  const { line, metres, stray } = me
+  if (stray.metres < strayLimit(me, stray.heading)) return null
   const placeById = new Map(building.places.map((p) => [p.id, p]))
   const nearby = line.path
     .map((id, node) => ({ id, node, away: Math.abs(line.walk.metresToNode(node) - metres) }))
-    .filter(({ away }) => away <= SNAP_METRES).sort((a, b) => a.away - b.away)
+    .filter(({ away }) => away <= (line.snap ?? SNAP_METRES)).sort((a, b) => a.away - b.away)
   for (const { id, node } of nearby) {
     const next = building.links
       .filter((link) => !link.shaft && (link.a === id || link.b === id))
@@ -150,7 +200,7 @@ export const guideFor = (me, heading = null) => {
   const isRight = heading === null || here.bearing === null || isAlong(heading, here.bearing)
   // At the corner, still looking along the corridor or out of the lift they came through.
   const isAtCorner = !isRight && Boolean(before) && metres - here.start < 0.01 &&
-    isAlong(heading, before.bearing ?? OUT_OF_SHAFT) && stray.metres < STRAY_METRES / 2
+    isAlong(heading, before.bearing ?? OUT_OF_SHAFT) && stray.metres < strayLimit(me, heading) - TOLD_BEFORE
   const turn = line.turns.find(({ at, kind }) =>
     at > metres + 0.01 || (isShaft(kind) && at === here.start) || (isAtCorner && at > metres - 0.01)) ?? line.arrive
   const isWrong = !isRight && !isAtCorner && !turnsEarly(me, around, heading)

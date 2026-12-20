@@ -41,12 +41,12 @@ const renderSteps = ({ state, steps, t, actions }) => {
 }
 
 // Why this is not the usual way, and a button for when the lift works again.
-const renderDetour = ({ t, nameOf, avoided, extraMetres, closureName, actions }) => {
+const renderDetour = ({ t, nameOf, avoided, extraMetres, isBlocked, closureName, actions }) => {
   $('detour').hidden = avoided.length === 0
   if (avoided.length === 0) return
   const names = avoided.map((id) => nameOf(closureName(id)))
   $('detour').replaceChildren(
-    create('p', { textContent: t.detour(names.join(', '), extraMetres) }),
+    create('p', { textContent: isBlocked ? t.noOtherWay(names.join(', ')) : t.detour(names.join(', '), extraMetres) }),
     ...avoided.map((id, i) => create('button', {
       type: 'button', textContent: t.worksAgain(names[i]), onclick: () => actions.setClosed([id], false),
     })))

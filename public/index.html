@@ -6,24 +6,29 @@
   <meta name="theme-color" content="#ffc31f">
   <meta name="google" content="notranslate">
   <meta name="description" content="Find your way inside the hospital, by the warm way.">
+  <meta property="og:title" content="Wayfinder: find your way inside the hospital">
+  <meta property="og:description" content="The shortest way, the warm way, and a way around the closed lift. In Hindi and English.">
   <title>Wayfinder</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="app.webmanifest">
   <script>
     // A busy server may refuse a file. The page then loads again, a few times at most.
+    let hasFailed = false
     const loadAgain = () => {
+      hasFailed = true
       const tries = Number(sessionStorage.getItem('tries') ?? 0)
       if (tries >= 5) return
       sessionStorage.setItem('tries', tries + 1)
       setTimeout(() => location.reload(), 600 * (tries + 1))
     }
+    addEventListener('load', () => { if (!hasFailed) sessionStorage.removeItem('tries') })
   </script>
   <link rel="preload" href="fonts/anek-devanagari.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css" onerror="loadAgain()">
   <link rel="stylesheet" href="landing.css" onerror="loadAgain()">
-  <script type="module" src="app.js" onerror="loadAgain()" onload="sessionStorage.removeItem('tries')"></script>
+  <script type="module" src="app.js" onerror="loadAgain()"></script>
 </head>
-<body>
+<body class="is-tour-over">
   <header>
     <p class="brand">
       <svg class="icon"><use href="icons.svg#mark"/></svg>
@@ -47,7 +52,7 @@
         <button type="button" class="open-app" data-t="landingSkip"></button>
       </div>
 
-      <div data-chapter="hero">
+      <div data-chapter="hero" class="is-on">
         <h1><span data-t="landingTitle1"></span> <em data-t="landingTitle2"></em> <span data-t="landingTitle3"></span></h1>
         <p data-t="landingIntro"></p>
         <button type="button" class="open-app sign-button"><span data-t="landingOpen"></span><svg class="icon"><use href="icons.svg#straight"/></svg></button>
@@ -86,6 +91,7 @@
         <h2 data-t="landingEnd"></h2>
         <button type="button" class="open-app sign-button"><span data-t="landingOpen"></span><svg class="icon"><use href="icons.svg#straight"/></svg></button>
         <small data-t="demoNote"></small>
+        <small data-t="runsOn"></small>
       </div>
 
       <div id="rail" aria-hidden="true"><p id="rail-way"></p><i id="rail-me"></i></div>
@@ -183,6 +189,8 @@
         <button id="end" type="button" data-t="end"></button>
       </div>
       <div id="detour" hidden></div>
+      <h2 id="choice-title" class="visually-hidden" data-t="chooseWay"></h2>
+      <div id="choice" role="group" aria-labelledby="choice-title"></div>
       <div id="step-card"><svg class="icon"><use id="step-icon"/></svg><p><b id="step-text"></b><small id="step-count"></small></p></div>
       <button id="go" class="primary" type="button"><svg class="icon"><use href="icons.svg#walk"/></svg><span></span></button>
       <div id="progress" aria-hidden="true"></div>
@@ -204,8 +212,6 @@
         <button class="primary" type="submit" data-t="send"></button>
       </form>
 
-      <h2 id="choice-title" data-t="chooseWay"></h2>
-      <div id="choice" role="group" aria-labelledby="choice-title"></div>
       <label class="switch"><input id="step-free" type="checkbox"><span data-t="stepFree"></span></label>
       <a id="share" class="button" target="_blank" rel="noopener"><svg class="icon"><use href="icons.svg#share"/></svg><span data-t="share"></span></a>
       <details><summary data-t="allSteps"></summary><ol id="steps"></ol></details>

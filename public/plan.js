@@ -2,7 +2,7 @@
 import { directions } from './directions.js'
 import { closuresOn, explore, findRoute } from './route.js'
 
-const WALKING_METRES_PER_MINUTE = 50
+export const WALKING_METRES_PER_MINUTE = 50
 export const minutesFor = (metres) => Math.max(1, Math.ceil(metres / WALKING_METRES_PER_MINUTE))
 
 const NO_PLAN = { ways: null, path: [], steps: [], avoided: [], extraMetres: 0 }
@@ -16,7 +16,12 @@ export const makePlan = (building, { from, through = null, cameFrom = null, to, 
   const usual = findRoute(building, start, to, { stepFree, warm })
   const avoided = usual ? closuresOn(building, usual.path).filter((id) => closed.has(id)) : []
   const [warmWay, shortWay] = [true, false].map((isWarm) => findRoute(building, start, to, { ...options, warm: isWarm }))
-  if (!shortWay) return { ...NO_PLAN, avoided }
+  if (!shortWay) {
+    // Reports can be wrong or a joke, so people still see the usual way, with a warning.
+    return usual
+      ? { ...makePlan(building, { from, through, cameFrom, to, warm, stepFree, closed: new Set(), lang }), avoided, isBlocked: true }
+      : NO_PLAN
+  }
   const chosen = warm ? warmWay : shortWay
   const path = through ? [from, ...chosen.path] : chosen.path
   return {

@@ -119,15 +119,17 @@ const STEP_FREE = { avoid: true, allow: false }
 const WARM = { warm: true, short: false }
 
 /** Keeps only what is really on the map. */
-export const checkAnswer = (answer, { onRoute = [], from } = {}) => {
+export const checkAnswer = (answer, { onRoute = [], from, task } = {}) => {
   // A lift is a place on every floor, people mean the one on theirs.
   const atShaft = (id) => BUILDING.places.find((p) => p.shaft === id && p.floor === (from?.floor ?? 0))?.id
   const room = (id) => (roomIds.has(id) ? id : (shaftIds.has(id) && atShaft(id)) || null)
   const ways = (ids) => (Array.isArray(ids) ? ids : [])
     .map((id) => (id === AHEAD ? onRoute[0] : id))
     .filter((id) => shaftIds.has(id) || onRoute.includes(id))
+  const start = room(answer?.from)
   return {
-    from: room(answer?.from), to: room(answer?.to), stepFree: STEP_FREE[answer?.stairs] ?? null,
+    // The AI sometimes repeats where the person is. That is no news, and the guide would start again.
+    from: task === 'from' || start !== from?.id ? start : null, to: room(answer?.to), stepFree: STEP_FREE[answer?.stairs] ?? null,
     warm: WARM[answer?.way] ?? null,
     closed: ways(answer?.closed), opened: ways(answer?.opened),
     reply: typeof answer?.reply === 'string' ? answer.reply : '',

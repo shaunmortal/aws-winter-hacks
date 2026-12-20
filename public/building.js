@@ -117,7 +117,9 @@ const junctionId = ({ block, floor }, x) => `${block}${floor}:${x}`.toLowerCase(
 const landmark = (at, x) => {
   const shaft = SHAFTS.find((s) => s.block === at.block && s.x === x)
   if (shaft) return { name: shaft.name, hi: shaft.hi, shaft: shaft.id, aliases: SHAFT_WORDS[shaft.type] }
-  const room = rooms.find((r) => r.block === at.block && r.floor === at.floor && slotsOf(r).some((s) => s.slice(1) === String(x)))
+  const isHall = (x === 0 || x === GALLERY_X) && openingsOn(at).some((o) => o.x === x)
+  const here = isHall ? [] : rooms.filter((r) => r.block === at.block && r.floor === at.floor)
+  const room = here.find((r) => r.x === x) ?? here.find((r) => slotsOf(r).some((s) => s.slice(1) === String(x)))
   if (room) return { name: `room ${room.number}`, hi: `रूम ${room.number}` }
   return x === 0
     ? { name: `the Block ${at.block} main hall`, hi: `ब्लॉक ${at.block} मुख्य हॉल` }

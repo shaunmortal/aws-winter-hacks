@@ -4,7 +4,7 @@ import { ANSWER_SCHEMA, checkAnswer, describeQuestion, SYSTEM_PROMPT } from './u
 
 const MODEL = 'claude-opus-5-5'
 const MAX_TOKENS = 4000
-const TIMEOUT_MS = 15_000
+const TIMEOUT_MS = 10_000 // the phone finds places by itself after that
 
 export const claudeRequest = (question) => ({
   model: MODEL,
@@ -32,6 +32,6 @@ export const readClaude = ({ stop_reason: reason, content }, question) => {
 }
 
 export const askClaude = async (question, apiKey) => {
-  const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1 })
+  const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 0 })
   return readClaude(await client.beta.messages.create(claudeRequest(question)), question)
 }

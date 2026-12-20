@@ -6,9 +6,10 @@ import { parseEnv } from 'node:util'
 import { createApp } from '../api/app.js'
 import { askClaude } from '../api/claude.js'
 
-const PORT = 4173
+const PORT = Number(process.env.PORT ?? 4173)
 const ENV_FILE = new URL('../.env', import.meta.url)
 const reports = new Map()
+const trials = new Map()
 const noAws = async () => { throw new Error('AWS is not connected in the local version') }
 
 // Read for every question, so a new key works without a restart.
@@ -24,6 +25,8 @@ const handle = createApp({
   saveReport: async (id) => { reports.set(id, Date.now()) },
   removeReport: async (id) => { reports.delete(id) },
   listReports: async () => [...reports].map(([id, at]) => ({ id, at })),
+  saveTrial: async (trial) => { trials.set(trial.id, trial) },
+  listTrials: async () => [...trials.values()],
 })
 
 createServer(async (request, response) => {

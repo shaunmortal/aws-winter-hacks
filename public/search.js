@@ -2,6 +2,8 @@
 // or Hinglish, also with spelling mistakes and while the word is still being typed.
 const QUALITY = { exact: 1, number: 0.9, start: 0.6, longer: 0.6, misspelt: 0.4 }
 const MIN_LETTERS = { longer: 4, misspelt: 4, misspeltStart: 5 }
+const WHOLE_WORD = 0.7 // more than any beginning of a word gets
+const SURE_SHARE = 0.5 // of the words that matter, to go there without asking
 const KEEP_FROM_BEST = 0.4 // weaker matches than this part of the best one are left out
 
 /** Lower case, no punctuation, "A 012" and "A-012" as "a012". NFC writes ढ़ in one way only. */
@@ -33,7 +35,7 @@ const FILLER_WORDS = new Set(wordsOf(`
 const importantWords = (text) => {
   const words = wordsOf(text)
   const important = words.filter((word) => !FILLER_WORDS.has(word))
-  return important.length > 0 ? important : words
+  return [...new Set(important.length > 0 ? important : words)]
 }
 
 /** Letters to change, add, drop or swap. With `isStart`, the rest of a longer `target` is free. */
@@ -56,6 +58,8 @@ const mistakes = (word, target, isStart) => {
 const numberQuality = (word, number) => {
   if (word === number) return QUALITY.exact
   if (word === number.slice(1)) return QUALITY.number
+  const short = number.replace(/^([a-c])0+/, '$1') // people say "room 21" for A021
+  if (word === short || word === short.slice(1)) return QUALITY.number
   const isBeginning = number.startsWith(word) || (word.length > 1 && number.slice(1).startsWith(word))
   return isBeginning ? QUALITY.start : 0
 }
@@ -111,8 +115,8 @@ const knownWordsFor = (word, words) => {
 // Rooms like "General OPD Doctor" show up once for each floor of a block, a lift once for all floors.
 const groupOf = ({ id, group, block, floor, shaft }) => shaft ?? (group ? `${block}${floor} ${group}` : id)
 
-/** Best match first, equally good ones by `metresTo(id)`. */
-export const searchPlaces = (text, places, metresTo = () => 0) => {
+/** Like searchPlaces, as { place, score, share }. `share` says how much of the text speaks for it. */
+const rankPlaces = (text, places, metresTo) => {
   const query = importantWords(text)
   const { entries, words } = indexOf(places)
   const perWord = query.map((word) => {
@@ -126,6 +130,7 @@ export const searchPlaces = (text, places, metresTo = () => 0) => {
   const found = entries.map(({ place }, i) => ({
     place,
     score: perWord.reduce((sum, { scores, rarity }) => sum + scores[i] * rarity, 0),
+    share: perWord.reduce((sum, { scores }) => sum + scores[i], 0) / query.length,
   }))
   const best = Math.max(0, ...found.map(({ score }) => score))
   const isByNumber = query.some((word) => /\d/.test(word))
@@ -138,7 +143,18 @@ export const searchPlaces = (text, places, metresTo = () => 0) => {
       seen.add(groupOf(place))
       return isNew
     })
-    .map(({ place }) => place)
+}
+
+/** Best match first, equally good ones by `metresTo(id)`. */
+export const searchPlaces = (text, places, metresTo = () => 0) =>
+  rankPlaces(text, places, metresTo).map(({ place }) => place)
+
+/** The best place, but only when enough of the text is about it. Else null: one word of a long
+ *  sentence can belong to anything, and a wrong room is worse than a question. */
+export const surePlace = (text, places, metresTo = () => 0) => {
+  const [best] = rankPlaces(text, places, metresTo)
+  const needed = clean(text).length < 3 ? WHOLE_WORD : SURE_SHARE // "ha" begins many words
+  return best && best.share >= needed ? best.place : null
 }
 
 /** The best place when the text is nothing but its name or number, else null. */

@@ -24,20 +24,20 @@ export const DEPARTMENTS = {
   A: [
     department('General OPD', 'सामान्य ओपीडी', OPD, [
       ['emergency', 'S', -25, 3, 'emergency', 'beds', 'Emergency', 'आपातकालीन',
-        ['casualty', 'accident', 'trauma', 'heart attack', 'chest pain', 'seene mein dard', 'behosh', 'unconscious',
+        ['casualty', 'accident', 'bleeding', 'khoon beh raha', 'khoon nikal raha', 'zeher', 'jahar', 'poison', 'saanp', 'snake bite', 'kutta', 'dog bite', 'current laga', 'seizure', 'ज़हर', 'सांप', 'कुत्ता', 'खून बह रहा', 'trauma', 'heart attack', 'chest pain', 'seene mein dard', 'behosh', 'unconscious',
           'सीने में दर्द', 'बेहोश', 'chot', 'ambulance', 'इमरजेंसी', 'एक्सीडेंट', 'चोट', 'एम्बुलेंस']],
       ['reception', 'S', -5, 1, 'service', 'counter', 'Reception', 'पंजीकरण काउंटर',
-        ['registration', 'parchi', 'enquiry', 'पर्ची', 'रिसेप्शन']],
+        ['registration', 'parchi', 'token', 'appointment', 'help desk', 'enquiry', 'पर्ची', 'रिसेप्शन']],
       ['blanket-counter', 'S', 5, 1, 'warmth', 'counter', 'Blanket Counter', 'कंबल काउंटर',
-        ['blanket', 'kambal', 'thand', 'thand lag rahi', 'कंबल', 'कम्बल', 'ठंड']],
+        ['blanket', 'kambal', 'razai', 'रजाई', 'thand', 'thand lag rahi', 'कंबल', 'कम्बल', 'ठंड']],
       ['hot-water', 'S', 10, 2, 'warmth', 'counter', 'Hot Water and Tea', 'गरम पानी और चाय',
         ['hot water', 'garam paani', 'garam pani', 'chai', 'tea', 'गरम पानी', 'चाय']],
       ['ortho-opd', 'S', 30, 3, 'clinic', 'seats', 'Orthopaedics OPD', 'हड्डी ओपीडी',
-        ['ortho', 'haddi', 'bone', 'fracture', 'plaster', 'हड्डी', 'प्लास्टर']],
+        ['ortho', 'haddi', 'ghutna', 'ghutne', 'knee pain', 'kamar dard', 'back pain', 'घुटना', 'घुटने', 'कमर', 'bone', 'fracture', 'plaster', 'हड्डी', 'प्लास्टर']],
       ['warm-hall', 'N', -25, 3, 'warmth', 'heated', 'Heated Waiting Hall', 'गरम प्रतीक्षालय',
         ['heater', 'waiting', 'baithne ki jagah', 'हीटर', 'बैठने की जगह']],
       ['eye-opd', 'N', 10, 3, 'clinic', 'seats', 'Eye OPD', 'नेत्र ओपीडी',
-        ['eye', 'aankh', 'आंख', 'nazar', 'chashma', 'चश्मा']],
+        ['eye', 'aankh', 'आंख', 'motiyabind', 'cataract', 'आंखों', 'nazar', 'chashma', 'चश्मा']],
       ['general-opd', 'N', 40, 3, 'clinic', 'seats', 'General OPD', 'सामान्य ओपीडी',
         ['doctor', 'opd', 'check up', 'bukhar', 'fever', 'dard', 'pet dard', 'sir dard', 'pain', 'headache',
           'sardi', 'zukam', 'ulti', 'vomiting', 'chakkar', 'kamzori', 'डॉक्टर', 'बुखार', 'दर्द', 'पेट दर्द',
@@ -49,9 +49,9 @@ export const DEPARTMENTS = {
       ['skin-opd', 'S', 10, 2, 'clinic', 'seats', 'Skin OPD', 'त्वचा ओपीडी',
         ['skin', 'khujli', 'chamdi', 'त्वचा', 'खुजली', 'चमड़ी']],
       ['dental-opd', 'N', -25, 3, 'clinic', 'seats', 'Dental OPD', 'दंत ओपीडी',
-        ['dentist', 'teeth', 'daant', 'दांत', 'दाँत']],
+        ['dentist', 'teeth', 'tooth pain', 'daant', 'दांत', 'दाँत']],
       ['women-opd', 'N', 10, 3, 'clinic', 'seats', 'Women and Pregnancy OPD', 'महिला ओपीडी',
-        ['gynae', 'mahila', 'ladies', 'ladies doctor', 'garbhvati', 'गर्भवती', 'महिला']],
+        ['gynae', 'mahila', 'lady doctor', 'gynecologist', 'pregnant', 'stri rog', 'ladies', 'ladies doctor', 'garbhvati', 'गर्भवती', 'महिला']],
       ['medicine-opd', 'N', 40, 3, 'clinic', 'seats', 'Medicine OPD', 'मेडिसिन ओपीडी',
         ['sugar', 'diabetes', 'bp', 'blood pressure', 'thyroid', 'शुगर', 'बीपी']],
     ]),
@@ -60,7 +60,7 @@ export const DEPARTMENTS = {
         ['general ward', 'bharti', 'admit', 'भर्ती']],
       ['icu', 'N', 10, 3, 'clinic', 'beds', 'ICU', 'आईसीयू', ['intensive care', 'i c u']],
       ['chest-ward', 'S', 35, 3, 'clinic', 'beds', 'Chest and Breathing Ward', 'छाती और सांस वार्ड',
-        ['chest', 'saans', 'breathing', 'asthma', 'khansi', 'cough', 'सांस', 'खांसी', 'दमा']],
+        ['chest', 'saans', 'tb', 'dama', 'breathing', 'asthma', 'khansi', 'cough', 'सांस', 'खांसी', 'दमा']],
     ]),
     department('Mother Care', 'मातृ देखभाल', WARD, [
       ['maternity', 'S', -25, 3, 'clinic', 'beds', 'Maternity Ward', 'प्रसूति वार्ड',
@@ -74,7 +74,7 @@ export const DEPARTMENTS = {
   B: [
     department('Radiology', 'रेडियोलॉजी', TESTS, [
       ['xray', 'S', -30, 3, 'clinic', 'scanner', 'X-Ray and CT', 'एक्स-रे और सीटी',
-        ['x ray', 'ct scan', 'scan', 'एक्स रे', 'एक्सरे']],
+        ['x ray', 'ct scan', 'eksre', 'scan', 'एक्स रे', 'एक्सरे']],
       ['pharmacy', 'S', 10, 3, 'service', 'counter', 'Pharmacy', 'दवाई काउंटर',
         ['medicine', 'medical store', 'dawai', 'dawa', 'दवाई', 'दवा', 'दवाखाना', 'फार्मेसी']],
       ['mri', 'N', -25, 3, 'clinic', 'scanner', 'MRI', 'एमआरआई', ['m r i', 'mri scan']],
@@ -90,7 +90,7 @@ export const DEPARTMENTS = {
     ]),
     department('Heart Care', 'हृदय रोग', WARD, [
       ['heart-opd', 'S', -25, 3, 'clinic', 'seats', 'Heart OPD', 'हृदय ओपीडी',
-        ['cardiology', 'dil', 'heart', 'दिल', 'हृदय']],
+        ['cardiology', 'dil', 'cardiologist', 'heart doctor', 'heart', 'दिल', 'हृदय']],
       ['ccu', 'N', 10, 3, 'clinic', 'beds', 'Heart Intensive Care (CCU)', 'हृदय गहन इकाई (सीसीयू)',
         ['ccu', 'cardiac', 'सीसीयू']],
     ]),
@@ -105,31 +105,31 @@ export const DEPARTMENTS = {
   C: [
     department('Administration', 'प्रशासन', ['office', 'office', 'wait', 'office', 'nurse'], [
       ['billing', 'S', -10, 2, 'service', 'counter', 'Billing Counter', 'बिल काउंटर',
-        ['bill', 'payment', 'paisa', 'cash', 'बिल', 'पैसा']],
+        ['bill', 'payment', 'fees', 'paisa', 'cash', 'बिल', 'पैसा']],
       ['ayushman', 'S', 10, 2, 'service', 'counter', 'Ayushman Card Desk', 'आयुष्मान कार्ड डेस्क',
         ['ayushman', 'insurance', 'yojana', 'आयुष्मान', 'बीमा', 'योजना']],
-      ['canteen', 'N', -25, 4, 'service', 'seats', 'Canteen', 'कैंटीन', ['khana', 'food', 'खाना', 'भोजन']],
+      ['canteen', 'N', -25, 4, 'service', 'seats', 'Canteen', 'कैंटीन', ['khana', 'food', 'nashta', 'bhook', 'भूख', 'खाना', 'भोजन']],
       ['vaccination', 'N', 10, 2, 'clinic', 'seats', 'Vaccination Room', 'टीकाकरण कक्ष',
         ['vaccine', 'tika', 'teeka', 'injection', 'टीका', 'सुई']],
       ['records', 'S', 45, 2, 'service', 'desks', 'Records and Certificates', 'रिकॉर्ड और प्रमाण पत्र',
         ['certificate', 'discharge', 'birth certificate', 'प्रमाण पत्र', 'डिस्चार्ज']],
     ]),
     department('Cancer Care', 'कैंसर रोग', OPD, [
-      ['cancer-opd', 'S', -25, 3, 'clinic', 'seats', 'Cancer OPD', 'कैंसर ओपीडी', ['cancer', 'oncology', 'कैंसर']],
+      ['cancer-opd', 'S', -25, 3, 'clinic', 'seats', 'Cancer OPD', 'कैंसर ओपीडी', ['cancer', 'oncology', 'chemo', 'kemo', 'chemotherapy', 'कैंसर']],
       ['dialysis', 'N', 10, 3, 'clinic', 'beds', 'Dialysis', 'डायलिसिस',
         ['kidney', 'gurda', 'किडनी', 'गुर्दा']],
     ]),
     department('Nerve Care', 'तंत्रिका रोग', WARD, [
       ['neuro-ward', 'S', -25, 3, 'clinic', 'beds', 'Brain and Nerve Ward', 'न्यूरो वार्ड',
-        ['neuro', 'dimaag', 'lakwa', 'stroke', 'paralysis', 'दिमाग', 'लकवा']],
+        ['neuro', 'dimaag', 'mirgi', 'epilepsy', 'lakwa', 'stroke', 'paralysis', 'दिमाग', 'लकवा']],
       ['physiotherapy', 'N', 10, 3, 'clinic', 'beds', 'Physiotherapy', 'फिजियोथेरेपी',
         ['physio', 'exercise', 'kasrat', 'कसरत']],
       ['mental-health', 'S', 35, 2, 'clinic', 'seats', 'Mental Health OPD', 'मानसिक स्वास्थ्य ओपीडी',
-        ['counselling', 'mansik', 'psychiatry', 'मानसिक']],
+        ['counselling', 'mansik', 'psychiatrist', 'depression', 'udaas', 'psychiatry', 'मानसिक']],
     ]),
     department('Child Care', 'बाल रोग', WARD, [
       ['child-ward', 'S', -25, 3, 'clinic', 'beds', 'Child Ward', 'बाल वार्ड',
-        ['child', 'bachcha', 'bacha', 'kids', 'बच्चा', 'बच्चे', 'बाल']],
+        ['child', 'bachcha', 'child doctor', 'pediatric', 'bachchon', 'bal rog', 'बच्चों', 'bacha', 'kids', 'बच्चा', 'बच्चे', 'बाल']],
       ['superintendent', 'N', 10, 2, 'service', 'desks', 'Superintendent Office', 'अधीक्षक कार्यालय',
         ['complaint', 'shikayat', 'शिकायत']],
     ]),
@@ -139,7 +139,7 @@ export const DEPARTMENTS = {
 /** On every floor of every block, at both ends of the corridor. */
 export const TOILET = {
   name: 'Toilet', hi: 'शौचालय', furniture: 'toilet',
-  aliases: ['washroom', 'bathroom', 'latrine', 'urinal', 'peshab', 'टॉयलेट', 'बाथरूम', 'पेशाब'],
+  aliases: ['washroom', 'bathroom', 'sauchalay', 'shauchalay', 'tatti', 'susu', 'ladies toilet', 'latrine', 'urinal', 'peshab', 'टॉयलेट', 'बाथरूम', 'पेशाब'],
 }
 
 /** Outside the buildings. */

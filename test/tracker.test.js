@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { BUILDING } from '../public/building.js'
 import { makePlan, wayFrom } from '../public/plan.js'
 import {
-  bearingAt, createLine, edgeOf, endOfShaft, findExit, guideFor, isAtShaft, moveTo, standAt, takeStep, turnOf,
+  bearingAt, cornerAhead, createLine, edgeOf, endOfShaft, findExit, guideFor, isAtShaft, learnStride, moveTo, standAt, takeStep, turnOf,
 } from '../public/tracker.js'
 
 const [NORTH, EAST, SOUTH, WEST] = [0, 90, 180, 270]
@@ -120,4 +120,69 @@ test('every way in the hospital can be walked to its end', () => {
     }
     assert.ok(isThere(), id)
   })
+})
+
+// From the gate it is 120 m straight on to the hall of Block C, through the halls of A and B.
+const stepsOf = (me, heading, count, stride = 0.7) =>
+  Array.from({ length: count }).reduce((now) => takeStep(now, heading, stride), me)
+
+test('somebody with long strides may turn at the real corner after a long straight way', () => {
+  const realStride = 0.8
+  const me = stepsOf(standAt(lineOf('main-gate', 'cancer-opd'), 0), NORTH, Math.ceil(120 / realStride))
+  assert.equal(guideFor(me, WEST).wrong, null)
+  const turned = takeStep(me, WEST, 0.7)
+  assert.equal(turned.line.walk.at(turned.metres).z, 90)
+  assert.ok(turned.lesson.real / turned.lesson.counted > 1.1)
+})
+
+test('a turn into the corridor of another block is still a wrong turn', () => {
+  const me = stepsOf(standAt(lineOf('main-gate', 'cancer-opd'), 0), NORTH, Math.ceil(75 / 0.7))
+  assert.equal(guideFor(me, WEST).wrong, 'right')
+  assert.equal(findExit(BUILDING, stepsOf(me, WEST, 8)).at, 'b0:0')
+})
+
+test('the stride is learned at a corner, within reason, and not from a few steps', () => {
+  assert.equal(learnStride(0.7, { real: 120, counted: 100 }), 0.84)
+  assert.equal(learnStride(0.7, { real: 120, counted: 40 }), 0.95)
+  assert.equal(learnStride(0.7, { real: 8, counted: 4 }), 0.7)
+  assert.equal(learnStride(0.7, undefined), 0.7)
+})
+
+test('somebody who walks where there is no corridor must be at the next corner already', () => {
+  // Very long strides: the app thinks they are still 30 m away from the hall of Block C.
+  const me = stepsOf(standAt(lineOf('main-gate', 'cancer-opd'), 0), NORTH, 129)
+  assert.equal(cornerAhead(stepsOf(me, WEST, 6)), null) // may be a bench at the side
+  const turned = stepsOf(me, WEST, 11)
+  assert.equal(findExit(BUILDING, turned), null)
+  const found = cornerAhead(turned)
+  assert.equal(found.line.walk.at(found.metres).z, 90)
+  assert.ok(found.lesson.real > found.lesson.counted)
+  assert.equal(cornerAhead(stepsOf(me, EAST, 6)), null)
+  assert.equal(cornerAhead(me), null)
+})
+
+test('somebody with short strides is not told off before they reach the real corner', () => {
+  const realStride = 0.64
+  const me = stepsOf(standAt(lineOf('main-gate', 'xray'), 0), NORTH, Math.ceil(75 / realStride))
+  assert.equal(findExit(BUILDING, me), null)
+  assert.deepEqual([guideFor(me, NORTH).wrong, guideFor(me, NORTH).kind], [null, 'left'])
+  const past = stepsOf(me, NORTH, 20)
+  assert.equal(guideFor(past, NORTH).wrong, 'left')
+  assert.equal(findExit(BUILDING, past).at, 'b0:0')
+})
+
+test('a lesson about the stride is learned once, not again on every later step', () => {
+  const me = { ...standAt(lineOf('main-gate', 'lab'), 5), lesson: { real: 20, counted: 16 } }
+  assert.equal(takeStep(me, bearingAt(me) + 90, 0.7).lesson, undefined)
+  assert.equal(takeStep(me, bearingAt(me), 0.7).lesson, undefined)
+})
+
+test('whoever walks with exact steps cannot cut a corner', () => {
+  const line = { ...lineOf('main-gate', 'lab'), snap: 3 }
+  const { end } = line.stretches[0]
+  const turned = line.stretches[1].bearing
+  const early = standAt(line, end - 5)
+  assert.equal(takeStep(early, turned, 0.4).metres, end - 5)
+  assert.equal(cornerAhead(stepsOf(early, turned, 20)), null)
+  assert.ok(takeStep(standAt(line, end - 2), turned, 0.4).metres > end)
 })

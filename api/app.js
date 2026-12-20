@@ -4,10 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { BUILDING } from '../public/building.js'
 import { linkKey } from '../public/route.js'
+import { readTrial, summarize } from './trials.js'
 
 // On AWS the few bundled files of `npm run build`, else the sources.
 const PUBLIC_DIR = fileURLToPath(new URL(`../${process.env.SITE_DIR ?? 'public'}`, import.meta.url))
 const MAX_TEXT_LENGTH = 500
+const MAX_SPOKEN_LENGTH = 200 // the longest sentence of the app has 80
+const SAFE_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'same-origin' }
 const MAX_IMAGE_BASE64 = 4_000_000
 const MAX_AUDIO_BASE64 = 1_000_000
 const CONTENT_TYPES = {
@@ -68,7 +71,7 @@ const createRoutes = (aws) => ({
     from: placeById.get(body.from),
     to: placeById.get(body.to),
     stepFree: body.stepFree === true,
-    onRoute: Array.isArray(body.onRoute) ? body.onRoute.filter((id) => closable.has(id)) : [],
+    onRoute: Array.isArray(body.onRoute) ? [...new Set(body.onRoute)].filter((id) => closable.has(id)) : [],
     closed: (await aws.listReports()).map(({ id }) => id),
   }),
   'POST /api/photo': async (body) => aws.understand({
@@ -82,7 +85,7 @@ const createRoutes = (aws) => ({
     return { text: await aws.transcribe({ pcm, lang: language(body) }) }
   },
   'POST /api/speak': async (body) => ({
-    mp3: await aws.speak({ text: requireText(body.text, 'text'), lang: language(body) }),
+    mp3: await aws.speak({ text: requireText(body.text, 'text').slice(0, MAX_SPOKEN_LENGTH), lang: language(body) }),
   }),
   'GET /api/reports': async () => ({
     closed: await aws.listReports(), canTranscribe: Boolean(aws.transcribe),
@@ -93,6 +96,13 @@ const createRoutes = (aws) => ({
     if (typeof isClosed !== 'boolean') throw new BadRequest('isClosed must be true or false')
     await (isClosed ? aws.saveReport(id) : aws.removeReport(id))
     return { closed: await aws.listReports() }
+  },
+  'GET /api/trials': async () => summarize(await aws.listTrials()),
+  'POST /api/trials': async (body) => {
+    const trial = readTrial(body)
+    if (!trial) throw new BadRequest('This is not a complete trial')
+    await aws.saveTrial(trial)
+    return summarize(await aws.listTrials())
   },
 })
 
@@ -112,7 +122,7 @@ const loadFile = async (path, acceptsGzip) => {
   if (!type || !file.startsWith(PUBLIC_DIR + sep)) return fail(404, 'Not found')
   try {
     const body = await readFile(file)
-    const headers = { 'content-type': type, 'cache-control': 'no-cache', vary: 'accept-encoding' }
+    const headers = { 'content-type': type, 'cache-control': 'public, max-age=60', vary: 'accept-encoding', ...SAFE_HEADERS }
     if (type.startsWith('font/')) return { statusCode: 200, headers, isBase64Encoded: true, body: body.toString('base64') } // is packed already
     if (!acceptsGzip) return { statusCode: 200, headers, body: body.toString() }
     return {

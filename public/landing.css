@@ -11,7 +11,7 @@
 .is-landing :is(.tag, #live button) { pointer-events: none; }
 .is-landing #live-banner { top: 4.75rem; left: 30vw; width: max-content; max-width: calc(100% - 2rem); padding-right: 1.5rem; transform-origin: 50% -4rem; transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.3s; }
 /* Not at the start, where the gate is seen, and not over the map at the end. */
-.is-tour-over :is(#live-banner, #mini) { opacity: 0; transform: translateY(-9rem); }
+.is-landing.is-tour-over :is(#live-banner, #mini) { opacity: 0; transform: translateY(-9rem); }
 .is-landing #mini { left: auto; right: 1.5rem; bottom: 3rem; transition: opacity 0.4s, transform 0.4s; }
 /* The letters stay readable while the picture behind them moves. */
 #landing-view::before { content: ""; position: absolute; inset: 0; background: linear-gradient(82deg, rgb(13 22 34 / 0.82), rgb(13 22 34 / 0.35) 36%, transparent 56%); }

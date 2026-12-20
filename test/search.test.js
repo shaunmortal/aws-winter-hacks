@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { BUILDING } from '../public/building.js'
 import { distancesFrom } from '../public/plan.js'
 import { readMessage } from '../public/message.js'
-import { namedPlace, searchPlaces } from '../public/search.js'
+import { namedPlace, searchPlaces, surePlace } from '../public/search.js'
 
 const metresTo = distancesFrom(BUILDING, { from: 'main-gate', stepFree: false, closed: new Set() })
 const search = (text) => searchPlaces(text, BUILDING.places, metresTo)
@@ -116,4 +116,44 @@ test('a question about a lift is never taken as a report', () => {
 test('a closed lift that is not on the way has to be picked from the list', () => {
   assert.ok(read('lift band hai').isUnclear)
   assert.ok(!read('lift b2 band hai').isUnclear)
+})
+
+test('without internet, nobody is sent somewhere because of one word in a long sentence', () => {
+  const unsure = [
+    'meri chachi ke ghar se log aaye hain unko milna hai', 'the security guard told us to go to the other side with this paper',
+    'hamare gaon ka doctor bola tha ki yahan bade doctor se milkar ilaj karwana padega',
+  ]
+  unsure.forEach((text) => assert.equal(read(text).to, null, text))
+  assert.ok(search(unsure[2]).length > 0) // still offered in the list to pick from
+})
+
+test('without internet, an emergency is recognised by its words', () => {
+  const urgent = [
+    'saanp ne kaat liya', 'snake bite', 'सांप ने काट लिया', 'accident ho gaya hai', 'एक्सीडेंट हो गया', 'khoon band nahi ho raha',
+    'heavy bleeding', 'खून नहीं रुक रहा', 'zeher kha liya', 'he drank poison', 'जहर खा लिया', 'mirgi ka daura pada hai',
+    'she is having a seizure', 'bijli ka current lag gaya', 'muh tedha ho gaya', 'मुंह टेढ़ा हो गया', 'bolne me dikkat achanak',
+  ]
+  urgent.forEach((text) => assert.equal(read(text).to, 'emergency', text))
+  const calm = ['khoon ki jaanch', 'खून की जांच', 'report band', 'bleeding time test', 'bijli ka bill']
+  calm.forEach((text) => assert.notEqual(read(text).to, 'emergency', text))
+})
+
+test('harmless questions with a word of an emergency in them are not one', () => {
+  ['khoon ki jaanch kahan hoti hai bahar ya andar', 'bijli ka bill counter kahan hai kitna time lagega',
+    'saans ki jaanch kahan hai mujhe pata nahi', 'खून की जांच बहुत दूर है क्या']
+    .forEach((text) => assert.notEqual(read(text).to, 'emergency', text))
+  ;['not able to breathe', 'unable to breathe properly', 'difficulty in breathing', 'bijli ka jhatka laga',
+    'current lag gaya', 'khoon bahut nikal raha hai', 'खून बह रहा है', 'saans lene mein bahut takleef hai']
+    .forEach((text) => assert.equal(read(text).to, 'emergency', text))
+})
+
+test('one or two letters are no reason to send somebody to a room, short names are', () => {
+  ['a', 'b', 'ha', 'a0'].forEach((text) => assert.equal(surePlace(text, BUILDING.places), null, text))
+  ;['bp', 'tb', 'eye', 'ent', 'lab', 'ccu'].forEach((text) => assert.ok(surePlace(text, BUILDING.places), text))
+})
+
+test('a long message of repeated words is read quickly', () => {
+  const start = performance.now()
+  searchPlaces('a '.repeat(250), BUILDING.places)
+  assert.ok(performance.now() - start < 100)
 })

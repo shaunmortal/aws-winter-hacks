@@ -399,6 +399,12 @@ summary { min-height: 2.75rem; padding: 0.625rem 0; font-weight: 650; cursor: po
 .mark:is(.mark-to, .mark-here) text { font-size: 5px; }
 
 @media (max-width: 63.99rem) {
+  /* The map stays on top of a phone screen, so nothing new may hide behind it. */
+  body:has(#page-home.is-typing:not([hidden])) #stage { height: 0; }
+  .is-live:not(:has(#page-guide:not([hidden]))) #stage { height: 46svh; }
+  #status:not(:empty) { position: sticky; top: calc(var(--bar) + 46svh + 0.5rem); z-index: 1; }
+  .is-live #status:not(:empty) { position: fixed; inset: calc(var(--bar) + 10.5rem) 0.625rem auto; z-index: 3; }
+  .is-live:not(:has(#page-guide:not([hidden]))) #status:not(:empty) { position: static; }
   #zoom-in, #zoom-out { display: none; } /* two fingers do this on a phone */
   #floors .pills, #floors { display: grid; grid-template-columns: repeat(4, 1fr); }
   #floors button { padding: 0.375rem 0.25rem; }

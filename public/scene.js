@@ -15,6 +15,7 @@ import { createWalk, LIFT_DEPTH, STOREY, walkPoints } from './walk-path.js'
 
 const EYE_HEIGHT = 1.65
 const LOOK_AHEAD = 5
+const WALL_METRES = 1.5 // how near somebody without a route comes to a wall
 const STOP_BEFORE_END = 5 // so the sign and the pin at the destination stay in view
 const PREVIEW_STEP_BACK = 4.5
 const PREVIEW_WIDTH = 640
@@ -235,7 +236,7 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
   }
 
   const moveWalk = (seconds) => {
-    const lastMetre = Math.max(0, walk.length - STOP_BEFORE_END)
+    const lastMetre = Math.max(0, walk.length - (shown.isFree ? WALL_METRES : STOP_BEFORE_END))
     const metres = Math.min(lastMetre, person?.metres ?? 0)
     const spot = walk.at(metres)
     const ahead = walk.at(Math.max(0, metres) + LOOK_AHEAD)
@@ -388,7 +389,7 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
     watchSpeed(seconds)
   }
 
-  const setRoute = ({ path, to, isTour }) => {
+  const setRoute = ({ path, to, isTour, isFree }) => {
     building.highlight(to)
     if (path.length < 2) {
       points = []
@@ -398,6 +399,7 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
     }
     points = walkPoints(map, path)
     walk = createWalk(points)
+    if (isFree) return route.clear()
     const [first, ...rest] = points
     route.show(isTour ? [{ ...first, z: first.z - LINE_BEFORE_GATE }, { ...first, type: 'outdoor' }, ...rest] : points)
   }
@@ -410,8 +412,8 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
 
   /**
    * Shows the state of the app: { mode: '2d' | '3d' | 'walk', floor, path, from, to, node, nextNode,
-   * lang, nameOf, texts, closed, isTour }. `closed` is a set of lift, stairs and link ids, `isTour`
-   * is the landing page. The current step goes from `node` to `nextNode` of the path. Only what
+   * lang, nameOf, texts, closed, isTour, isFree }. `closed` is a set of lift, stairs and link ids,
+   * `isTour` is the landing page, `isFree` hides the line on the floor. The current step goes from `node` to `nextNode` of the path. Only what
    * changed since the last call is worked on.
    */
   const show = (next) => {

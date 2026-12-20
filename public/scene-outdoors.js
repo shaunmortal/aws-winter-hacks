@@ -12,6 +12,8 @@ import { walkPoints } from './walk-path.js'
 
 const GROUND_SIZE = 640
 const PATH_WIDTH = 5
+const FRONT_DOORS = ['door-main', 'door-b-south', 'door-c-south']
+const BLOCK_SIGN = { beside: 6, before: 8, height: 2.2 } // metres from the door
 const GATE_Z = -34
 const TREES = [
   [-12, 17], [-24, 27], [-38, 18], [-49, 27], [13, 26], [23, 17], [47, 22],
@@ -132,6 +134,19 @@ const createGate = () => {
   return group
 }
 
+// A sign on two posts on the lawn in front of each building.
+const createBlockSigns = (map) => {
+  const group = new Group()
+  const spots = map.places.filter(({ id }) => FRONT_DOORS.includes(id))
+    .map(({ block, z }) => ({ block, x: -BLOCK_SIGN.beside, z: z - BLOCK_SIGN.before }))
+  group.add(
+    copies(standing(0.12, BLOCK_SIGN.height, 0.12), plain('#2b3138'), spots.flatMap(({ x, z }) =>
+      [-1.2, 1.2].map((side) => ({ x: x + side, y: 0, z: z + 0.1 })))),
+    ...spots.map(({ block, x, z }) => board(`ब्लॉक ${block}`, `BLOCK ${block}`, 3.6, [x, BLOCK_SIGN.height, -z])),
+  )
+  return group
+}
+
 const createNightShelter = () => {
   const group = new Group()
   const wall = new MeshStandardMaterial({ map: facade(), roughness: 0.85 })
@@ -215,7 +230,7 @@ const createMist = () => {
 export const createOutdoors = (map) => {
   const solid = new Group()
   solid.add(
-    createTrees(), createGate(), createNightShelter(), createAmbulance(), createLampPosts(), createFires(),
+    createTrees(), createGate(), createBlockSigns(map), createNightShelter(), createAmbulance(), createLampPosts(), createFires(),
   )
   solid.traverse((node) => {
     node.castShadow = true

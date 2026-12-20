@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="hi" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffc31f">
+  <meta name="google" content="notranslate">
+  <meta name="description" content="A two minute test: find a room in a hospital with the signs alone, and with Wayfinder.">
+  <title>Wayfinder test</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/anek-devanagari.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="trial.css">
+  <script type="module" src="trial.js"></script>
+</head>
+<body class="is-trial">
+  <section id="stage">
+    <div id="map"></div>
+    <div id="live" hidden>
+      <div id="live-banner">
+        <svg class="icon"><use id="live-icon"/></svg>
+        <p><b id="live-text"></b><small id="live-rest"></small></p>
+        <output id="clock"></output>
+      </div>
+      <div id="mini"><span id="mini-map"></span><i></i></div>
+      <div id="live-tools">
+        <button type="button" id="give-up" hidden></button>
+        <div id="floor-choice" role="group" hidden></div>
+        <button type="button" id="live-go" hidden></button>
+        <div id="pad">
+          <button type="button" data-turn="left"><svg class="icon"><use href="icons.svg#left"/></svg></button>
+          <button type="button" id="pad-walk" class="primary"><svg class="icon"><use href="icons.svg#straight"/></svg></button>
+          <button type="button" data-turn="right"><svg class="icon"><use href="icons.svg#right"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <main id="card" aria-live="polite"></main>
+</body>
+</html>

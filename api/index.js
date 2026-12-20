@@ -12,14 +12,15 @@ import {
 import { createApp } from './app.js'
 import { bedrockRequest, readBedrock, withBackup } from './understand.js'
 
-const { CLAUDE_KEY_NAME, MODEL_ID, TABLE_NAME, USE_TRANSCRIBE } = process.env
-if (!CLAUDE_KEY_NAME || !MODEL_ID || !TABLE_NAME) {
-  throw new Error('CLAUDE_KEY_NAME, MODEL_ID and TABLE_NAME must be set')
+const { CLAUDE_KEY_NAME, MODEL_ID, TABLE_NAME, TRIALS_TABLE_NAME, USE_TRANSCRIBE } = process.env
+if (!CLAUDE_KEY_NAME || !MODEL_ID || !TABLE_NAME || !TRIALS_TABLE_NAME) {
+  throw new Error('CLAUDE_KEY_NAME, MODEL_ID, TABLE_NAME and TRIALS_TABLE_NAME must be set')
 }
 
 const LANGUAGE_CODES = { hi: 'hi-IN', en: 'en-IN' }
 const SAMPLE_RATE = 16_000
 const AUDIO_CHUNK_BYTES = 8_000
+const TRIALS_KEPT_SECONDS = 60
 const REPORT_LIFETIME_SECONDS = 4 * 60 * 60
 
 const bedrock = new BedrockRuntimeClient()
@@ -56,7 +57,12 @@ const askBackup = async (question) => {
   claudeKey ??= await readClaudeKey()
   if (!claudeKey) return null
   const { askClaude } = await import('./claude.js') // only loaded when it is needed
-  return askClaude(question, claudeKey)
+  try {
+    return await askClaude(question, claudeKey)
+  } catch (error) {
+    if (error.status === 401) claudeKey = null // the key has been replaced, so the next question reads the new one
+    throw error
+  }
 }
 
 const transcribe = async ({ pcm, lang }) => {
@@ -105,8 +111,28 @@ const listReports = async () => {
     .map((item) => ({ id: item.id.S, at: Number(item.at.N) * 1000 }))
 }
 
+let known = { at: 0, trials: new Map() } // kept for a minute, so that many visitors do not mean many scans
+
+// Sent again after a lost answer, a trial replaces itself.
+const saveTrial = async ({ id, ...trial }) => {
+  await dynamo.send(new PutItemCommand({
+    TableName: TRIALS_TABLE_NAME,
+    Item: { id: { S: id }, at: { N: String(nowSeconds()) }, trial: { S: JSON.stringify(trial) } },
+  }))
+  known = { ...known, trials: new Map([...known.trials, [id, trial]]) }
+}
+
+// ponytail: one page of a scan holds some thousand trials, page through it when there are more
+const listTrials = async () => {
+  if (nowSeconds() - known.at > TRIALS_KEPT_SECONDS) {
+    const { Items = [] } = await dynamo.send(new ScanCommand({ TableName: TRIALS_TABLE_NAME, ConsistentRead: true }))
+    known = { at: nowSeconds(), trials: new Map(Items.map((item) => [item.id.S, JSON.parse(item.trial.S)])) }
+  }
+  return [...known.trials.values()]
+}
+
 export const handler = createApp({
   understand: withBackup(askBedrock, askBackup),
   transcribe: USE_TRANSCRIBE === 'true' ? transcribe : undefined,
-  speak, saveReport, removeReport, listReports,
+  speak, saveReport, removeReport, listReports, saveTrial, listTrials,
 })
