@@ -17,6 +17,9 @@ const SLOTS = Array.from({ length: (2 * LAST_SLOT) / SLOT + 1 }, (_, i) => i * S
 const BLOCK_Z = { A: 0, B: 45, C: 90 }
 const GALLERY_X = 35
 const GALLERY_FLOORS = [0, 1]
+const SHAFT_WORDS = {
+  lift: ['lift', 'elevator', 'लिफ्ट'], stairs: ['stairs', 'staircase', 'seedhi', 'zeena', 'सीढ़ी', 'ज़ीना'],
+}
 const SHAFT_SPOTS = [['lift', 1, -5], ['stairs', 1, 5], ['lift', 2, 25], ['stairs', 2, -35]]
 
 // Hindi names are often followed by से or तक, so they use words that stay the same then.
@@ -79,10 +82,9 @@ const fillerRooms = (at, taken) => {
   const free = ['S', 'N'].flatMap((side) => SLOTS.filter((x) => !taken.has(`${side}${x}`)).map((x) => ({ side, x })))
   return free.map((spot, i) => {
     const unit = fill[i % fill.length]
-    const n = free.slice(0, i + 1).filter((_, j) => fill[j % fill.length] === unit).length
     return {
       ...spot, slots: 1, kind: 'room', furniture: unit.furniture, aliases: [],
-      name: `${name} ${unit.name} ${n}`, hi: `${hi} ${unit.hi} ${n}`,
+      name: `${name} ${unit.name}`, hi: `${hi} ${unit.hi}`,
     }
   })
 }
@@ -98,7 +100,12 @@ const roomsOn = (at) => {
   ])
   return [...named, ...fillerRooms(at, taken)].map((room) => {
     const number = numberOf(at, room.side, room.x)
-    return { id: number.toLowerCase(), ...room, ...at, number }
+    if (room.kind !== 'room') return { ...room, ...at, number }
+    // Many rooms share a name, so the number is a part of it.
+    return {
+      ...room, ...at, id: number.toLowerCase(), number, group: room.name,
+      name: `${room.name} ${number}`, hi: `${room.hi} ${number}`,
+    }
   })
 }
 
@@ -109,7 +116,7 @@ const junctionId = ({ block, floor }, x) => `${block}${floor}:${x}`.toLowerCase(
 // People find a spot in a corridor by the lift or the door number next to it.
 const landmark = (at, x) => {
   const shaft = SHAFTS.find((s) => s.block === at.block && s.x === x)
-  if (shaft) return { name: shaft.name, hi: shaft.hi }
+  if (shaft) return { name: shaft.name, hi: shaft.hi, shaft: shaft.id, aliases: SHAFT_WORDS[shaft.type] }
   const room = rooms.find((r) => r.block === at.block && r.floor === at.floor && slotsOf(r).some((s) => s.slice(1) === String(x)))
   if (room) return { name: `room ${room.number}`, hi: `रूम ${room.number}` }
   return x === 0
@@ -118,12 +125,12 @@ const landmark = (at, x) => {
 }
 
 const corner = (at, x, z, id, names) =>
-  ({ id, ...names, floor: at.floor, block: at.block, x, z, kind: 'junction', aliases: [] })
+  ({ id, aliases: [], ...names, floor: at.floor, block: at.block, x, z, kind: 'junction' })
 
 const places = [
   ...OUTSIDE.map(([id, kind, x, z, name, hi, aliases]) => ({ id, name, hi, floor: 0, x, z, kind, aliases })),
-  ...rooms.map(({ id, name, hi, floor, block, number, x, side, kind, aliases }) =>
-    ({ id, name, hi, number, floor, block, x, z: zAt(block, side, HALF + DOOR_TO_PLACE), kind, aliases })),
+  ...rooms.map(({ id, name, hi, floor, block, number, group, x, side, kind, aliases }) =>
+    ({ id, name, hi, number, group, floor, block, x, z: zAt(block, side, HALF + DOOR_TO_PLACE), kind, aliases })),
   ...blockFloors.flatMap((at) => SLOTS.map((x) =>
     corner(at, x, BLOCK_Z[at.block], junctionId(at, x), landmark(at, x)))),
   ...ENTRANCES.map(([id, block, side, x, name, hi]) =>

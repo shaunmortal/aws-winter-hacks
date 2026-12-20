@@ -3,8 +3,9 @@ export const $ = (id) => document.getElementById(id)
 const PAGES = ['home', 'places', 'closures', 'warmth', 'guide']
 const MAX_MATCHES = { home: 6, places: 40 }
 
-/** "A021, Ground floor" */
-export const roomAt = (place, t) => [place.number, t.floors[place.floor]].filter(Boolean).join(', ')
+/** "A021, Ground floor". Rooms without a name of their own have the number in their name. */
+export const roomAt = (place, t) =>
+  [!place.group && place.number, t.floors[place.floor]].filter(Boolean).join(', ')
 
 export const create = (tag, props = {}, ...children) => {
   const element = Object.assign(document.createElement(tag), props)
@@ -12,14 +13,11 @@ export const create = (tag, props = {}, ...children) => {
   return element
 }
 
-const placeButton = (place, { t, nameOf, note, isChosen = false, onPick }) => {
-  const button = create('button', { type: 'button', className: 'place', onclick: () => onPick(place.id) },
+const placeButton = (place, { t, nameOf, note, onPick }) =>
+  create('button', { type: 'button', className: 'place', onclick: () => onPick(place.id) },
     create('i', { className: `dot dot-${place.kind}` }),
     create('span', {}, create('b', { textContent: nameOf(place) }),
       create('small', { textContent: note ?? roomAt(place, t) })))
-  button.setAttribute('aria-pressed', String(isChosen))
-  return button
-}
 
 export const renderText = ({ state, t, isRecording }) => {
   document.documentElement.lang = state.lang
@@ -33,7 +31,7 @@ export const renderText = ({ state, t, isRecording }) => {
     $(id).setAttribute('aria-label', text))
 }
 
-const renderHome = ({ state, t, nameOf, from, to, quick, search, actions }) => {
+const renderHome = ({ state, t, nameOf, from, to, quick, search, metresTo, actions }) => {
   const { field, text } = state.typing
   if (field !== 'from') $('from').value = nameOf(from)
   if (field !== 'to') $('to').value = to ? nameOf(to) : ''
@@ -42,7 +40,11 @@ const renderHome = ({ state, t, nameOf, from, to, quick, search, actions }) => {
   const pick = (id) => (field === 'from' ? actions.setFrom(id) : actions.goTo(id))
   $('matches').replaceChildren(...(isSearching && matches.length === 0
     ? [create('p', { className: 'note', textContent: t.noMatch })]
-    : matches.map((p) => placeButton(p, { t, nameOf, onPick: pick }))))
+    : matches.map((p) => placeButton(p, {
+      t, nameOf, onPick: pick,
+      note: field === 'from' ? undefined : `${roomAt(p, t)}, ${t.metresAway(metresTo(p.id))}`,
+    }))))
+  $('page-home').classList.toggle('is-typing', isSearching)
   $('quick').replaceChildren(...quick.map((p) => placeButton(p, { t, nameOf, onPick: actions.goTo })))
 }
 
@@ -60,7 +62,7 @@ const renderPlaces = ({ state, t, nameOf, rooms, search, actions }) => {
   $('all-places').replaceChildren(...[...groups.values()].map((found) => create('details', {},
     create('summary', { textContent: t.block(found[0].block, t.floors[found[0].floor], found.length) }),
     create('div', { className: 'places' },
-      ...found.map((p) => placeButton(p, { ...options, note: p.number }))))))
+      ...found.map((p) => placeButton(p, { ...options, note: p.group ? '' : p.number }))))))
 }
 
 const closureRow = ({ id, name, since, t, actions }) => {

@@ -24,7 +24,7 @@ export const DEPARTMENTS = {
   A: [
     department('General OPD', 'सामान्य ओपीडी', OPD, [
       ['emergency', 'S', -25, 3, 'emergency', 'beds', 'Emergency', 'आपातकालीन',
-        ['casualty', 'accident', 'trauma', 'इमरजेंसी', 'एक्सीडेंट']],
+        ['casualty', 'accident', 'trauma', 'chot', 'ambulance', 'इमरजेंसी', 'एक्सीडेंट', 'चोट', 'एम्बुलेंस']],
       ['reception', 'S', -5, 1, 'service', 'counter', 'Reception', 'पंजीकरण काउंटर',
         ['registration', 'parchi', 'enquiry', 'पर्ची', 'रिसेप्शन']],
       ['blanket-counter', 'S', 5, 1, 'warmth', 'counter', 'Blanket Counter', 'कंबल काउंटर',
@@ -36,7 +36,11 @@ export const DEPARTMENTS = {
       ['warm-hall', 'N', -25, 3, 'warmth', 'heated', 'Heated Waiting Hall', 'गरम प्रतीक्षालय',
         ['heater', 'waiting', 'baithne ki jagah', 'हीटर', 'बैठने की जगह']],
       ['eye-opd', 'N', 10, 3, 'clinic', 'seats', 'Eye OPD', 'नेत्र ओपीडी',
-        ['eye', 'aankh', 'आंख', 'आँख']],
+        ['eye', 'aankh', 'आंख', 'nazar', 'chashma', 'चश्मा']],
+      ['general-opd', 'N', 40, 3, 'clinic', 'seats', 'General OPD', 'सामान्य ओपीडी',
+        ['doctor', 'opd', 'check up', 'bukhar', 'fever', 'dard', 'pet dard', 'sir dard', 'pain', 'headache',
+          'sardi', 'zukam', 'ulti', 'vomiting', 'chakkar', 'kamzori', 'डॉक्टर', 'बुखार', 'दर्द', 'पेट दर्द',
+          'सिर दर्द', 'जुकाम', 'उल्टी', 'चक्कर']],
     ]),
     department('Medicine OPD', 'मेडिसिन ओपीडी', OPD, [
       ['ent-opd', 'S', -25, 2, 'clinic', 'seats', 'Ear, Nose and Throat OPD', 'नाक कान गला ओपीडी',
@@ -46,11 +50,13 @@ export const DEPARTMENTS = {
       ['dental-opd', 'N', -25, 3, 'clinic', 'seats', 'Dental OPD', 'दंत ओपीडी',
         ['dentist', 'teeth', 'daant', 'दांत', 'दाँत']],
       ['women-opd', 'N', 10, 3, 'clinic', 'seats', 'Women and Pregnancy OPD', 'महिला ओपीडी',
-        ['gynae', 'mahila', 'ladies doctor', 'गर्भवती', 'महिला']],
+        ['gynae', 'mahila', 'ladies', 'ladies doctor', 'garbhvati', 'गर्भवती', 'महिला']],
+      ['medicine-opd', 'N', 40, 3, 'clinic', 'seats', 'Medicine OPD', 'मेडिसिन ओपीडी',
+        ['sugar', 'diabetes', 'bp', 'blood pressure', 'thyroid', 'शुगर', 'बीपी']],
     ]),
     department('Medicine', 'मेडिसिन', WARD, [
       ['medicine-ward', 'S', -25, 3, 'clinic', 'beds', 'General Medicine Ward', 'सामान्य वार्ड',
-        ['general ward', 'bukhar', 'fever', 'बुखार']],
+        ['general ward', 'bharti', 'admit', 'भर्ती']],
       ['icu', 'N', 10, 3, 'clinic', 'beds', 'ICU', 'आईसीयू', ['intensive care', 'i c u']],
       ['chest-ward', 'S', 35, 3, 'clinic', 'beds', 'Chest and Breathing Ward', 'छाती और सांस वार्ड',
         ['chest', 'saans', 'breathing', 'asthma', 'khansi', 'cough', 'सांस', 'खांसी', 'दमा']],
@@ -132,7 +138,7 @@ export const DEPARTMENTS = {
 /** On every floor of every block, at both ends of the corridor. */
 export const TOILET = {
   name: 'Toilet', hi: 'शौचालय', furniture: 'toilet',
-  aliases: ['washroom', 'bathroom', 'latrine', 'शौचालय', 'टॉयलेट', 'बाथरूम'],
+  aliases: ['washroom', 'bathroom', 'latrine', 'urinal', 'peshab', 'टॉयलेट', 'बाथरूम', 'पेशाब'],
 }
 
 /** Outside the buildings. */

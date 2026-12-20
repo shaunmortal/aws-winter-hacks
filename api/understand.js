@@ -11,8 +11,8 @@ const roomIds = new Set(rooms.map((p) => p.id))
 const shaftIds = new Set(BUILDING.shafts.map((s) => s.id))
 
 const latin = (words) => words.filter((word) => /^[\x20-\x7e]+$/.test(word))
-const roomLine = ({ id, name, floor, number, kind, aliases }) => (kind === 'room' && number?.toLowerCase() === id
-  ? `${id}: ${name}`
+const roomLine = ({ id, name, floor, number, group, aliases }) => (group
+  ? `${id}: ${group}`
   : `${id}: ${name} (${number ?? 'outside'}, floor ${floor}; ${latin(aliases).join(', ')})`)
 
 // The same for every request, so it can be cached.
@@ -32,6 +32,8 @@ pick the place that serves it.
 - closed: ids of lifts or stairs they say are closed or broken. If they say it without a name, take the \
 one on their way. Use "${AHEAD}" when the corridor or way in front of them is blocked.
 - opened: ids of lifts or stairs they say work again.
+- A question whether something is closed or working is not a report: leave closed and opened \
+empty and answer it in the reply from what has been reported closed.
 - reply: one short sentence that says what you understood, or what is missing.
 
 Rules:
@@ -62,7 +64,7 @@ export const describeQuestion = ({ task, text: message, lang, from, to, onRoute 
   from && `The visitor is at: ${from.name} (${from.id})`,
   to && `They are going to: ${to.name} (${to.id})`,
   onRoute.some((id) => shaftIds.has(id)) && `On their way: ${onRoute.filter((id) => shaftIds.has(id)).join(', ')}`,
-  closed.some((id) => shaftIds.has(id)) && `Reported closed: ${closed.filter((id) => shaftIds.has(id)).join(', ')}`,
+  `Reported closed: ${closed.filter((id) => shaftIds.has(id)).join(', ') || 'nothing'}`,
   `Write the reply in ${LANGUAGE_NAMES[lang]}.`,
   PHOTO_TASKS[task] ?? `Message from the visitor:\n${message}`,
 ].filter(Boolean).join('\n')

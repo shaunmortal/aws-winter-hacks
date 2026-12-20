@@ -213,7 +213,13 @@ main section > * { min-width: 0; }
 #ends input { font-weight: 600; text-overflow: ellipsis; }
 #ends input::placeholder { font-weight: 400; }
 #swap { position: absolute; right: 0.625rem; top: 50%; width: 2.75rem; padding: 0; transform: translateY(-50%); }
+#matches { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); }
 #matches:empty { display: none; }
+#matches .place { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
+#matches .place:first-child { border-top: 0; background: var(--brand-soft); } /* Enter takes this one */
+#matches .place:is(:hover, :focus-visible) { background: var(--soft); outline-offset: -3px; }
+#matches .note { padding: 0.75rem; }
+.is-typing > :is(.trio-even, h2, #quick, .note) { display: none; }
 .trio { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 0.5rem; }
 .trio-even { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 .trio-even > * { flex-direction: column; gap: 0.25rem; padding: 0.625rem 0.375rem; font-size: 0.9375rem; text-align: center; }
@@ -222,7 +228,6 @@ main section > * { min-width: 0; }
 .place { justify-content: flex-start; gap: 0.625rem; padding: 0.625rem 0.75rem; text-align: left; }
 .place b, .place small { display: block; font-weight: 600; }
 .place small { font-weight: 400; }
-.place[aria-pressed=true] { border-color: var(--brand); background: var(--brand-soft); }
 .note { font-size: 0.9375rem; color: var(--muted); }
 
 #all-places { display: grid; gap: 0.25rem; }

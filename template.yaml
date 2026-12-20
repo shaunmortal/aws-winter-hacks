@@ -28,6 +28,12 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 50
         ThrottlingBurstLimit: 100
+      # These call AI services, so a flood of them must not use up the budget or the other routes.
+      RouteSettings:
+        POST /api/ask: &aiLimit { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 }
+        POST /api/photo: *aiLimit
+        POST /api/listen: *aiLimit
+        POST /api/speak: *aiLimit
 
   App:
     Type: AWS::Serverless::Function
@@ -61,6 +67,10 @@ Resources:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
+        Ask: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/ask } }
+        Photo: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/photo } }
+        Listen: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/listen } }
+        Speak: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /api/speak } }
 
 Outputs:
   Url:

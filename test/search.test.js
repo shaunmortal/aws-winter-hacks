@@ -1,0 +1,109 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { BUILDING } from '../public/building.js'
+import { distancesFrom } from '../public/plan.js'
+import { isAboutClosing, readMessage } from '../public/message.js'
+import { searchPlaces, surePlace } from '../public/search.js'
+
+const metresTo = distancesFrom(BUILDING, { from: 'main-gate', stepFree: false, closed: new Set() })
+const search = (text) => searchPlaces(text, BUILDING.places, metresTo)
+const top = (text) => search(text)[0]?.id
+
+const expectTop = (pairs) => Object.entries(pairs).forEach(([text, id]) => assert.equal(top(text), id, text))
+
+test('finds places by name, need and language', () => expectTop({
+  'blood bank': 'blood-bank', 'khoon kahan milega': 'blood-bank', 'खून चाहिए': 'blood-bank',
+  'kambal chahiye': 'blanket-counter', 'raat ko sone ki jagah': 'rain-basera', 'dawai': 'pharmacy',
+  'medicine': 'pharmacy', 'bachcha ward': 'child-ward', 'heart': 'heart-opd', 'khoon ki jaanch': 'lab',
+  'aankh ka doctor': 'eye-opd', 'eye doctor': 'eye-opd', 'शिकायत': 'superintendent', 'bill': 'billing',
+}))
+
+test('a doctor, or a pain without a department, leads to the General OPD', () => expectTop({
+  'doctor': 'general-opd', 'general opd': 'general-opd', 'pet dard': 'general-opd',
+  'sir dard ho raha hai': 'general-opd', 'bukhar': 'general-opd', 'बुखार': 'general-opd', 'डॉक्टर': 'general-opd',
+}))
+
+test('wrong and other spellings are understood', () => expectTop({
+  'docter': 'general-opd', 'blod bank': 'blood-bank', 'khun': 'blood-bank', 'farmacy': 'pharmacy',
+  'pharmcy': 'pharmacy', 'davai': 'pharmacy', 'recption': 'reception', 'emergncy': 'emergency',
+  'xray': 'xray', 'exray': 'xray', 'x-ray': 'xray', 'ankh': 'eye-opd', 'आँख': 'eye-opd', 'ultrasond': 'ultrasound',
+  'reprot': 'lab',
+  'catholic': undefined, 'pizza': undefined,
+}))
+
+test('half a word is enough while typing', () => expectTop({
+  'blo': 'blood-bank', 'bloo': 'blood-bank', 'kho': 'blood-bank', 'recep': 'reception', 'mater': 'maternity', 'ultra': 'ultrasound', 'ब्लड': 'blood-bank',
+}))
+
+test('room numbers work with and without the block', () => {
+  expectTop({ 'A021': 'reception', 'a 021': 'reception', 'B-105': 'b105', 'room a021': 'reception' })
+  assert.deepEqual(search('105').map((p) => p.number).toSorted(), ['A105', 'B105', 'C105'])
+  assert.ok(search('kamra 021').some((p) => p.id === 'reception'))
+  assert.ok(search('A02').every((p) => p.number.startsWith('A02')))
+})
+
+test('lifts, stairs and toilets come nearest first', () => {
+  assert.equal(search('lift')[0].name, 'Lift A1')
+  assert.equal(new Set(search('lift').map((p) => p.name)).size, 6)
+  assert.deepEqual(search('lift a1').filter((p) => p.name === 'Lift A1').map((p) => p.floor), [0])
+  assert.equal(top('stairs b2'), 'b0:-35')
+  assert.equal(search('सीढ़ी')[0].name, 'Stairs A1')
+  const toilets = search('toilat')
+  assert.match(toilets[0].name, /^Toilet A0/)
+  assert.ok(metresTo(toilets[0].id) <= metresTo(toilets[1].id))
+})
+
+test('rooms of the same kind next to each other show up once', () => {
+  const groups = search('doctor').filter((p) => p.group).map((p) => `${p.block}${p.floor}${p.group}`)
+  assert.equal(new Set(groups).size, groups.length)
+})
+
+test('nothing is found for empty text', () => assert.deepEqual(search('  '), []))
+
+test('Enter opens a clear match at once and leaves sentences to the AI', () => {
+  const sure = (text) => (isAboutClosing(text) ? null : surePlace(text, BUILDING.places, metresTo)?.id ?? null)
+  assert.equal(sure('Blood Bank'), 'blood-bank')
+  assert.equal(sure('khoon kahan milega'), 'blood-bank')
+  assert.equal(sure('recption'), 'reception')
+  assert.equal(sure('eye doctor'), 'eye-opd')
+  assert.equal(sure('bhai mujhe pharmacy jana h'), 'pharmacy')
+  assert.equal(sure('reception se blood bank jana hai'), null)
+  assert.equal(sure('raasta band hai'), null)
+  assert.equal(sure('lift band hai'), null)
+  assert.equal(sure('meri mummy chal nahi sakti, icu'), null)
+})
+
+const read = (text, onRoute = []) => readMessage(text, {
+  places: BUILDING.places, shafts: BUILDING.shafts, onRoute, metresTo,
+})
+
+test('without internet, a trip with start and destination is understood', () => {
+  const ends = (text) => [read(text).from, read(text).to]
+  assert.deepEqual(ends('reception se blood bank'), ['reception', 'blood-bank'])
+  assert.deepEqual(ends('from A021 to canteen'), ['reception', 'canteen'])
+  assert.deepEqual(ends('reception se maternity jana hai'), ['reception', 'maternity'])
+  assert.deepEqual(ends('reception se pizza hut jana hai'), ['reception', null])
+  assert.deepEqual(ends('bukhar se pareshan hu'), [null, 'general-opd'])
+})
+
+test('without internet, a closed lift is understood by name or from the way', () => {
+  const onRoute = ['a0:-5|reception', 'lift-a1']
+  assert.deepEqual(read('lift band hai', onRoute).closed, ['lift-a1'])
+  assert.deepEqual(read('लिफ्ट बंद है', onRoute).closed, ['lift-a1'])
+  assert.deepEqual(read('lift B2 kharab hai').closed, ['lift-b2'])
+  assert.deepEqual(read('aage rasta band hai', onRoute).closed, ['a0:-5|reception'])
+  assert.deepEqual(read('lift a1 chalu ho gayi').opened, ['lift-a1'])
+  assert.deepEqual(read('s\u0940\u095D\u0940 A1 बंद'.replace('s', 'स')).closed, ['stairs-a1']) // ढ़ as one letter
+})
+
+test('a question about a lift is never taken as a report', () => {
+  ;['Is lift A1 working?', 'lift a1 band hai kya', 'क्या लिफ्ट A1 बंद है', 'lift band hai?'].forEach((text) => {
+    const { closed, opened, isUnclear } = read(text, ['lift-a1'])
+    assert.deepEqual([closed, opened, isUnclear], [[], [], true], text)
+  })
+})
+
+test('a closed lift that is not on the way has to be picked from the list', () => {
+  assert.ok(read('lift band hai').isUnclear)
+  assert.ok(!read('lift b2 band hai').isUnclear)
+})

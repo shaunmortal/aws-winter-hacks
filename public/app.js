@@ -1,11 +1,12 @@
 import { BUILDING, closureName } from './building.js'
 import { renderGuide } from './guide.js'
 import { drawMap } from './map.js'
+import { isAboutClosing, readMessage } from './message.js'
 import { photoToJpeg, startRecording } from './media.js'
 import { $, renderPages, renderStageTools, renderText } from './panels.js'
 import { distancesFrom, makePlan, nodeBeforeStep } from './plan.js'
 import { closuresOn } from './route.js'
-import { isNameOf, readMessage, searchPlaces } from './search.js'
+import { searchPlaces, surePlace } from './search.js'
 import { STRINGS } from './strings.js'
 
 const QUICK_PLACES = ['reception', 'pharmacy', 'lab', 'xray', 'blood-bank', 'eye-opd']
@@ -52,7 +53,7 @@ const update = (patch) => {
   render()
 }
 const plan = () => makePlan(BUILDING, state)
-const search = (text) => searchPlaces(text, rooms, distancesFrom(BUILDING, state))
+const search = (text) => searchPlaces(text, BUILDING.places, distancesFrom(BUILDING, state))
 
 const api = async (path, body) => {
   const response = await fetch(`/api/${path}`, {
@@ -109,15 +110,17 @@ const applyClosures = (closures, patch = {}) => {
   const [before, here] = [plan().path.join(), whereNow()]
   state = { ...state, closures, closed: new Set(closures.map(({ id }) => id)) }
   const isNewWay = state.to !== null && plan().path.join() !== before
-  update(isNewWay ? restart({ ...here, ...patch }) : patch)
+  update(isNewWay ? restart({ ...here, typing: state.typing, ...patch }) : patch)
 }
 
 /** Sends reports that are still on this phone, then gets what everybody has reported. */
 const syncReports = async () => {
   const [sending, countBefore] = [unsent, reportCount]
   try {
-    await Promise.all(sending.map((one) => api('reports', one)))
-    unsent = unsent.filter((one) => !sending.includes(one))
+    for (const one of sending) { // one after the other: closed and open again must arrive in this order
+      await api('reports', one)
+      unsent = unsent.filter((other) => other !== one)
+    }
     const { closed } = await api('reports')
     const isNews = JSON.stringify(closed) !== JSON.stringify(state.closures)
     if (isNews && countBefore === reportCount) applyClosures(closed)
@@ -165,7 +168,7 @@ const ask = async (text) => {
   } catch (error) {
     console.warn('AI not reachable, reading the message on this phone:', error.message)
     const found = readMessage(text, {
-      places: rooms, shafts: BUILDING.shafts, onRoute, metresTo: distancesFrom(BUILDING, state),
+      places: BUILDING.places, shafts: BUILDING.shafts, onRoute, metresTo: distancesFrom(BUILDING, state),
     })
     if (found.isUnclear) return update({ page: 'closures', status: t().whichOne })
     const isFound = found.to || found.stepFree || found.closed.length + found.opened.length > 0
@@ -185,10 +188,11 @@ const settleTyping = (nextField) => {
 const submitTrip = async () => {
   const { field, text } = state.typing
   const isTyped = field !== null && text.trim() !== ''
-  const [match] = isTyped ? search(text) : []
   if (field === 'to' && isTyped) {
-    return match && isNameOf(text, match) ? actions.goTo(match.id) : ask(text)
+    const sure = !isAboutClosing(text) && surePlace(text, BUILDING.places, distancesFrom(BUILDING, state))
+    return sure ? actions.goTo(sure.id) : ask(text)
   }
+  const [match] = isTyped ? search(text) : []
   if (field === 'from' && isTyped && !match) return update({ status: t().notFound })
   if (match) update(restart({ from: match.id }))
   return state.to ? actions.goTo(state.to) : $('to').focus()
