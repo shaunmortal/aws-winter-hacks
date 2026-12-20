@@ -37,12 +37,12 @@ Limits: friends on a screen are not patients in a hospital. Nobody can ask a gua
 | Method | Right | Sent to a wrong room |
 | --- | --- | --- |
 | A room name found word for word | 7.5 % | 0 % |
-| Phone without internet | 15.8 % | 0 % |
+| Phone without internet | 17.5 % | 0 % |
 | Wayfinder with AI | **99.2 %** (119 of 120) | **0 %** |
 
 Nine sentences ask for something the hospital does not have, such as a vet or an ATM; there the right answer is "not here". All nine emergencies were sent to Emergency by the AI.
 
-The first run showed a real danger: without internet, the app guessed and sent **56 %** of these sentences to a wrong room, a snake bite included. Now it only goes when at least half of the words that matter speak for a place. Otherwise it shows a list to pick from, which has the right room for 60 % of the sentences. The words for emergencies and some everyday words for places were added after that run, so the numbers of the phone are no blind result. The AI was asked once, before those words were added.
+The first run showed a real danger: without internet, the app guessed and sent **56 %** of these sentences to a wrong room, a snake bite included. Now it only goes when at least half of the words that matter speak for a place. Otherwise it shows a list to pick from, which has the right room for 64 % of the sentences. The words for emergencies and some words for places (everyday ones and short forms from slips, such as USG and CBC) were added after that run, so the numbers of the phone are no blind result. The AI was asked once, before those words were added.
 
 Limits: an AI wrote the sentences, knowing the names of the departments but not the app's word lists, and a second one agreed with the right answers without seeing them (one sentence was narrowed). Claude answered; with Amazon Bedrock the number can differ. Real patients will say things nobody thought of.
 
@@ -66,4 +66,4 @@ Limits: the sensor errors are our guesses, not measurements.
 `node benchmark/routes.js`: every trip between the 45 named places, calculated exactly. The comparison is somebody who knows the whole hospital by heart, but not that a lift is closed.
 
 - **A closed lift or stairs:** knowing it early helps in 55 % of the cases and saves 13 m (median), 49 m at most. For somebody who cannot climb stairs: 64 %, 30 m, 60 m at most. This is small, and we do not claim more. The larger loss, not knowing where to go at all, is what the test with real people measures.
-- **The warm way:** half of all trips lead through the open. For 93 % of those there is a warmer way: 0 m instead of 25 m in the cold, for 46 m more walking (medians).
+- **The warm way:** almost half of all trips lead through the open. For 92 % of those there is a warmer way: 0 m instead of 25 m in the cold, for 46 m more walking (medians).

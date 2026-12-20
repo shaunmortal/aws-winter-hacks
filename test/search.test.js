@@ -157,3 +157,7 @@ test('a long message of repeated words is read quickly', () => {
   searchPlaces('a '.repeat(250), BUILDING.places)
   assert.ok(performance.now() - start < 100)
 })
+
+test('the short forms that doctors write on a slip are known', () => {
+  expectTop({ USG: 'ultrasound', CBC: 'lab', 'LFT KFT': 'lab', TMT: 'heart-opd', '2D echo': 'heart-opd', HRCT: 'xray' })
+})

@@ -20,7 +20,7 @@ In exit interviews with 336 first-time outpatients at Gandhi Medical College, Bh
 | --- | --- |
 | 120 patient sentences in Hindi, Hinglish and English | the AI finds the right room for 99 %, and never sends anybody to a wrong one. A room name word for word: 7.5 % |
 | 880 simulated walks with the bad sensors of a cheap phone | 98.5 % end at the right door, and all 75 wrong turns were noticed |
-| Trips through the winter cold | for 93 % of them there is a warmer way: 0 m instead of 25 m in the open |
+| Trips through the winter cold | for 92 % of them there is a warmer way: 0 m instead of 25 m in the open |
 | Real people, signs against Wayfinder | [take the 3 minute test](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/trial.html), [results so far](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/trial.html?results) |
 
 How this was measured, the sources and the limits: [benchmark/README.md](benchmark/README.md). The scripts run with `npm run benchmark`.

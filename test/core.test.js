@@ -132,3 +132,12 @@ test('the person is where the walk to the current step begins', () => {
   assert.equal(plan.path[nodeBeforeStep(plan, 2)], 'a0:-5')
   assert.equal(plan.path[nodeBeforeStep(plan, plan.steps.length - 1)], 'maternity')
 })
+
+test('nobody is sent through the cold when a way inside is just as short', () => {
+  const ids = BUILDING.places.filter((p) => p.kind !== 'junction' && p.kind !== 'room').map((p) => p.id).slice(0, 45)
+  const inside = { ...BUILDING, links: BUILDING.links.filter(({ type }) => type !== 'outdoor') }
+  ids.forEach((from) => ids.forEach((to) => {
+    const [way, warm] = [findRoute(BUILDING, from, to), findRoute(inside, from, to)]
+    if (warm && way.outdoorMetres > 0) assert.ok(way.metres < warm.metres, `${from} to ${to}`)
+  }))
+})

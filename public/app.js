@@ -22,7 +22,7 @@ const PHOTO_TIMEOUT_MS = 22_000
 const VOICE_TIMEOUT_MS = 3_000 // then the phone's own voice speaks
 const NEWS_MS = 7_000
 const MOST_AT_ONCE = 2 // ways that one message may close, more than that has to be tapped
-const REPORTS_REFRESH_MS = 8_000
+const REPORTS_REFRESH_MS = 3_000
 const ZOOM_STEP = 1.35
 // The landing page walks this way with every lift open, whatever has been reported closed.
 const LANDING = { page: 'landing', from: 'main-gate', to: 'lab', mode: 'walk', warm: false, stepFree: false, closed: new Set() }
@@ -649,6 +649,6 @@ document.querySelectorAll('input[type=file]').forEach((input) => {
 render()
 open3d()
 syncReports()
-setInterval(syncReports, REPORTS_REFRESH_MS)
+setInterval(() => { if (!document.hidden) syncReports() }, REPORTS_REFRESH_MS)
 navigator.serviceWorker?.register('sw.js')
   .catch((error) => console.warn('Offline mode is off:', error.message))

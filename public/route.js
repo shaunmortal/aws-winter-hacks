@@ -1,5 +1,7 @@
 // One outdoor metre on a cold night counts as this many indoor metres on a warm route.
 const OUTDOOR_COLD_FACTOR = 5
+// Of two equally short ways, the one through the building.
+const OUTDOOR_FACTOR = 1.0001
 // Walking distance that one floor is worth.
 const FLOOR_CHANGE_METRES = { stairs: 15, lift: 12 }
 
@@ -30,7 +32,7 @@ const isUsable = ({ type, shaft, key }, { stepFree, closed }) =>
 const extend = (here, id, { metres, type }, warm) => {
   const outdoor = type === 'outdoor'
   return {
-    cost: here.cost + metres * (warm && outdoor ? OUTDOOR_COLD_FACTOR : 1),
+    cost: here.cost + metres * (outdoor ? (warm ? OUTDOOR_COLD_FACTOR : OUTDOOR_FACTOR) : 1),
     metres: here.metres + metres,
     outdoorMetres: here.outdoorMetres + (outdoor ? metres : 0),
     previous: id,

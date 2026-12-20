@@ -60,7 +60,7 @@ export const DEPARTMENTS = {
         ['general ward', 'bharti', 'admit', 'भर्ती']],
       ['icu', 'N', 10, 3, 'clinic', 'beds', 'ICU', 'आईसीयू', ['intensive care', 'i c u']],
       ['chest-ward', 'S', 35, 3, 'clinic', 'beds', 'Chest and Breathing Ward', 'छाती और सांस वार्ड',
-        ['chest', 'saans', 'tb', 'dama', 'breathing', 'asthma', 'khansi', 'cough', 'सांस', 'खांसी', 'दमा']],
+        ['chest', 'pft', 'saans', 'tb', 'dama', 'breathing', 'asthma', 'khansi', 'cough', 'सांस', 'खांसी', 'दमा']],
     ]),
     department('Mother Care', 'मातृ देखभाल', WARD, [
       ['maternity', 'S', -25, 3, 'clinic', 'beds', 'Maternity Ward', 'प्रसूति वार्ड',
@@ -74,23 +74,23 @@ export const DEPARTMENTS = {
   B: [
     department('Radiology', 'रेडियोलॉजी', TESTS, [
       ['xray', 'S', -30, 3, 'clinic', 'scanner', 'X-Ray and CT', 'एक्स-रे और सीटी',
-        ['x ray', 'ct scan', 'eksre', 'scan', 'एक्स रे', 'एक्सरे']],
+        ['x ray', 'ncct', 'hrct', 'ct scan', 'eksre', 'scan', 'एक्स रे', 'एक्सरे']],
       ['pharmacy', 'S', 10, 3, 'service', 'counter', 'Pharmacy', 'दवाई काउंटर',
         ['medicine', 'medical store', 'dawai', 'dawa', 'दवाई', 'दवा', 'दवाखाना', 'फार्मेसी']],
       ['mri', 'N', -25, 3, 'clinic', 'scanner', 'MRI', 'एमआरआई', ['m r i', 'mri scan']],
       ['ultrasound', 'N', 10, 2, 'clinic', 'beds', 'Ultrasound', 'अल्ट्रासाउंड',
-        ['sonography', 'sonografi', 'सोनोग्राफी']],
+        ['usg', 'sonography', 'sonografi', 'सोनोग्राफी']],
     ]),
     department('Laboratory', 'प्रयोगशाला', TESTS, [
       ['lab', 'S', -30, 3, 'service', 'counter', 'Pathology Lab', 'जांच लैब',
-        ['lab', 'laboratory', 'लैब', 'test', 'report', 'jaanch', 'blood test', 'khoon ki jaanch', 'जांच', 'खून की जांच', 'रिपोर्ट']],
+        ['lab', 'laboratory', 'cbc', 'lft', 'kft', 'rft', 'hba1c', 'lipid profile', 'urine test', 'लैब', 'test', 'report', 'jaanch', 'blood test', 'khoon ki jaanch', 'जांच', 'खून की जांच', 'रिपोर्ट']],
       ['blood-bank', 'S', 45, 2, 'service', 'counter', 'Blood Bank', 'ब्लड बैंक',
         ['blood', 'khoon', 'khoon chahiye', 'खून', 'रक्त']],
       ['ecg', 'N', 10, 2, 'clinic', 'beds', 'ECG', 'ईसीजी', ['e c g', 'ekg']],
     ]),
     department('Heart Care', 'हृदय रोग', WARD, [
       ['heart-opd', 'S', -25, 3, 'clinic', 'seats', 'Heart OPD', 'हृदय ओपीडी',
-        ['cardiology', 'dil', 'cardiologist', 'heart doctor', 'heart', 'दिल', 'हृदय']],
+        ['2d echo', 'tmt', 'cardiology', 'dil', 'cardiologist', 'heart doctor', 'heart', 'दिल', 'हृदय']],
       ['ccu', 'N', 10, 3, 'clinic', 'beds', 'Heart Intensive Care (CCU)', 'हृदय गहन इकाई (सीसीयू)',
         ['ccu', 'cardiac', 'सीसीयू']],
     ]),
