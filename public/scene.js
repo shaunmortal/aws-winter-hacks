@@ -35,6 +35,7 @@ const FULL_SIZE_DISTANCE = 110 // from further away the route, the pin and the d
 // The part of the picture that tabs and buttons do not cover, from -1 to 1.
 const FREE_AREA = { x: 0.86, top: 0.76, bottom: -0.82 }
 const PADDING = { step: 11, route: 4, floor: 1 }
+const NEAREST_FRAME = 48 // close enough to read the door numbers, with some rooms around
 const ZOOM_LIMITS = { min: 14, max: 340 }
 const OUTDOOR_LABEL_HEIGHT = { 'main-gate': 6.8, 'rain-basera': 4.6 }
 const LABEL_RANK = { to: 0, here: 1, closed: 2, emergency: 3, shaft: 4, clinic: 5, service: 5, warmth: 5, gate: 6, room: 7 }
@@ -183,7 +184,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
         return Math.abs(x) < FREE_AREA.x && y < FREE_AREA.top && y > FREE_AREA.bottom
       })
     }
-    let distance = 26
+    let distance = NEAREST_FRAME
     while (distance < ZOOM_LIMITS.max && !fits(distance)) distance *= 1.04
     flight = { position: lookAt.clone().addScaledVector(from, distance), lookAt }
     if (!calm) return

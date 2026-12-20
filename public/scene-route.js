@@ -146,8 +146,8 @@ export const createRoute = () => {
       (floor === null ? level * STOREY : floor * STOREY + (level - floor) * STOREY * cut)
     let travelled = 0
     pieces.forEach((piece) => {
-      const [low, high] = [piece.from.level, piece.to.level].sort((x, y) => x - y)
-      const isShown = floor === null || (low >= floor && high <= floor + 1)
+      // A lift or stairs belong to the floor they start from, counted from below.
+      const isShown = floor === null || Math.floor(Math.min(piece.from.level, piece.to.level)) === floor
       travelled += lay(piece, { heightOf, width, travelled })
       piece.meshes[0].visible = isShown
       piece.meshes[1].visible = isShown && floor !== null

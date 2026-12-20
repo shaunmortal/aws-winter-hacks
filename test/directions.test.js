@@ -35,6 +35,23 @@ test('coming out of a lift, the first step says left or right', () => {
   assert.match(steps[lift + 1], /^Turn right and walk 20 m/) // facing south, west is on the right
 })
 
+// Walks west to Lift A1, finds it closed, and goes on from there.
+const fromLift = (to, cameFrom) => {
+  const { path } = findRoute(BUILDING, 'a0:-5', to)
+  return directions(BUILDING, path, 'en', cameFrom).map((s) => s.text)[1]
+}
+
+test('a new way that begins in a corridor turns from where the person was heading', () => {
+  assert.match(fromLift('a0:-35', 'a0:0'), /^Walk straight 30 m/)
+  assert.match(fromLift('a0:25', 'a0:0'), /^Turn around and walk 30 m/)
+  assert.match(fromLift('a0:-35', 'reception'), /^Turn left and walk 30 m/)
+  assert.match(fromLift('a0:-35', 'a1:-5'), /^Turn right and walk 30 m/) // out of the lift, facing south
+})
+
+test('in a corridor with no known heading, the next landmark gives the direction', () => {
+  assert.equal(fromLift('a0:-35', null), 'Walk 30 m towards Stairs A2')
+})
+
 test('a long walk past many rooms stays short to read', () => {
   const steps = stepsTo('superintendent', 'en', { warm: true })
   assert.ok(steps.length <= 14, steps.join(' | '))

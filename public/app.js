@@ -27,6 +27,7 @@ let state = {
   lang: params.get('lang') === 'en' ? 'en' : 'hi',
   page: placeOrNull(params.get('to')) ? 'guide' : 'home',
   from: startPlace,
+  cameFrom: null, // the place before `from`, when a new way begins in the middle of a walk
   to: placeOrNull(params.get('to')),
   warm: false,
   stepFree: false,
@@ -65,10 +66,12 @@ const api = async (path, body) => {
   return result.data
 }
 
-/** The place in the path where the person is now: where the walk to the current step begins. */
-const placeNow = () => {
+/** Where the person is now (where the walk to the current step begins) and where they came from. */
+const whereNow = () => {
   const current = plan()
-  return current.path[nodeBeforeStep(current, state.step)] ?? state.from
+  const node = nodeBeforeStep(current, state.step)
+  if (node < 1 || !current.path[node]) return { from: state.from, cameFrom: state.cameFrom }
+  return { from: current.path[node], cameFrom: current.path[node - 1] }
 }
 
 // Back to the first step, on the map, on the floor where the way begins.
@@ -77,6 +80,7 @@ const restart = (patch = {}) => ({
   mode: state.mode === 'walk' ? '3d' : state.mode,
   floor: placeById.get(patch.from ?? state.from).floor,
   typing: NOT_TYPING,
+  cameFrom: null,
   ...patch,
 })
 
@@ -90,7 +94,7 @@ const actions = {
     update(restart({ from, status }))
     if (state.page === 'home' && !state.to) $('to').focus()
   },
-  setWarm: (warm) => update(restart({ warm, from: placeNow() })),
+  setWarm: (warm) => update(restart({ warm, ...whereNow() })),
   setClosed: (ids, isClosed) => report(ids, isClosed),
   showFloor: (floor) => update({ floor }),
   goToStep: (step) => {
@@ -102,10 +106,10 @@ const actions = {
 
 // When a report changes the way, the guide starts again from where the person is now.
 const applyClosures = (closures, patch = {}) => {
-  const [before, from] = [plan().path.join(), placeNow()]
+  const [before, here] = [plan().path.join(), whereNow()]
   state = { ...state, closures, closed: new Set(closures.map(({ id }) => id)) }
   const isNewWay = state.to !== null && plan().path.join() !== before
-  update(isNewWay ? restart({ from, ...patch }) : patch)
+  update(isNewWay ? restart({ ...here, ...patch }) : patch)
 }
 
 /** Sends reports that are still on this phone, then gets what everybody has reported. */
@@ -129,7 +133,9 @@ const report = async (ids, isClosed, reply) => {
   applyClosures(isClosed ? [...others, ...ids.map((id) => ({ id, at: Date.now() }))] : others,
     { status: reply || (isClosed ? t().reported : t().reopened) })
   await syncReports()
-  if (unsent.length > 0) update({ status: t().onlyHere })
+  if (unsent.length > 0) return update({ status: t().onlyHere })
+  // The guide itself says what is closed, so it is not said twice.
+  if (state.page === 'guide' && plan().avoided.some((id) => ids.includes(id))) update({ status: '' })
 }
 
 // The AI or the offline reader says what a message means. The way itself is found on the map.
@@ -138,9 +144,9 @@ const applyAnswer = async ({ from, to, stepFree, closed, opened, reply }) => {
   const hasChanges = Object.keys(changes).length > 0
   if (!hasChanges && closed.length + opened.length === 0) return update({ status: reply || t().notFound })
   if (hasChanges) {
-    const start = state.page === 'guide' ? placeNow() : state.from
+    const start = state.page === 'guide' && !from ? whereNow() : { from: state.from }
     const page = to || state.to ? 'guide' : state.page
-    update(restart({ from: start, page, status: reply, ...changes }))
+    update(restart({ ...start, page, status: reply, ...changes }))
   }
   if (closed.length > 0) await report(closed, true, reply)
   if (opened.length > 0) await report(opened, false, reply)
@@ -152,7 +158,7 @@ const aheadOf = (current) => closuresOn(BUILDING, current.path.slice(nodeBeforeS
 const ask = async (text) => {
   update({ status: t().thinking })
   const onRoute = aheadOf(plan())
-  const question = { text, onRoute, lang: state.lang, from: placeNow(), to: state.to }
+  const question = { text, onRoute, lang: state.lang, from: whereNow().from, to: state.to }
   let answer
   try {
     answer = await api('ask', question)
@@ -364,7 +370,7 @@ $('emergency').onclick = () => actions.goTo(EMERGENCY)
 $('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '', typing: NOT_TYPING })
 $('resume').onclick = () => update({ page: 'guide', status: '', typing: NOT_TYPING })
 $('end').onclick = () => update(restart({ to: null, page: 'home', status: '' }))
-$('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, from: placeNow() }))
+$('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, ...whereNow() }))
 $('previous').onclick = () => actions.goToStep(state.step - 1)
 $('next').onclick = () => actions.goToStep(state.step + 1)
 $('speak').onclick = () => speak($('step-text').textContent)

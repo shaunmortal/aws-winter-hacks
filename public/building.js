@@ -19,14 +19,15 @@ const GALLERY_X = 35
 const GALLERY_FLOORS = [0, 1]
 const SHAFT_SPOTS = [['lift', 1, -5], ['stairs', 1, 5], ['lift', 2, 25], ['stairs', 2, -35]]
 
+// Hindi names are often followed by से or तक, so they use words that stay the same then.
 // Openings from the corridor to the outside: [id, block, side, x, English, Hindi]
 const ENTRANCES = [
   ['door-main', 'A', 'S', 0, 'the main entrance', 'मुख्य प्रवेश'],
   ['door-emergency', 'A', 'S', -30, 'the emergency entrance', 'आपातकालीन प्रवेश'],
-  ['door-a-north', 'A', 'N', 0, 'the Block A courtyard door', 'ब्लॉक A का आंगन द्वार'],
-  ['door-b-south', 'B', 'S', 0, 'the Block B front door', 'ब्लॉक B का सामने का द्वार'],
-  ['door-b-north', 'B', 'N', 0, 'the Block B courtyard door', 'ब्लॉक B का आंगन द्वार'],
-  ['door-c-south', 'C', 'S', 0, 'the Block C front door', 'ब्लॉक C का सामने का द्वार'],
+  ['door-a-north', 'A', 'N', 0, 'the Block A courtyard door', 'ब्लॉक A आंगन द्वार'],
+  ['door-b-south', 'B', 'S', 0, 'the Block B front door', 'ब्लॉक B मुख्य द्वार'],
+  ['door-b-north', 'B', 'N', 0, 'the Block B courtyard door', 'ब्लॉक B आंगन द्वार'],
+  ['door-c-south', 'C', 'S', 0, 'the Block C front door', 'ब्लॉक C मुख्य द्वार'],
 ]
 const OUTDOOR_LINKS = [
   ['main-gate', 'door-main'], ['main-gate', 'door-emergency'], ['main-gate', 'rain-basera'],
@@ -110,10 +111,10 @@ const landmark = (at, x) => {
   const shaft = SHAFTS.find((s) => s.block === at.block && s.x === x)
   if (shaft) return { name: shaft.name, hi: shaft.hi }
   const room = rooms.find((r) => r.block === at.block && r.floor === at.floor && slotsOf(r).some((s) => s.slice(1) === String(x)))
-  if (room) return { name: `room ${room.number}`, hi: `कमरा ${room.number}` }
+  if (room) return { name: `room ${room.number}`, hi: `रूम ${room.number}` }
   return x === 0
-    ? { name: `the Block ${at.block} main hall`, hi: `ब्लॉक ${at.block} का मुख्य हॉल` }
-    : { name: `the Block ${at.block} covered way`, hi: `ब्लॉक ${at.block} का ढका गलियारा` }
+    ? { name: `the Block ${at.block} main hall`, hi: `ब्लॉक ${at.block} मुख्य हॉल` }
+    : { name: `the Block ${at.block} covered way`, hi: `ब्लॉक ${at.block} गैलरी` }
 }
 
 const corner = (at, x, z, id, names) =>

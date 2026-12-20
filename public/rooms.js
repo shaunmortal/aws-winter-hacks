@@ -68,8 +68,8 @@ export const DEPARTMENTS = {
     department('Radiology', 'रेडियोलॉजी', TESTS, [
       ['xray', 'S', -30, 3, 'clinic', 'scanner', 'X-Ray and CT', 'एक्स-रे और सीटी',
         ['x ray', 'ct scan', 'scan', 'एक्स रे', 'एक्सरे']],
-      ['pharmacy', 'S', 10, 3, 'service', 'counter', 'Pharmacy', 'दवाखाना',
-        ['medicine', 'medical store', 'dawai', 'dawa', 'दवाई', 'दवा']],
+      ['pharmacy', 'S', 10, 3, 'service', 'counter', 'Pharmacy', 'दवाई काउंटर',
+        ['medicine', 'medical store', 'dawai', 'dawa', 'दवाई', 'दवा', 'दवाखाना', 'फार्मेसी']],
       ['mri', 'N', -25, 3, 'clinic', 'scanner', 'MRI', 'एमआरआई', ['m r i', 'mri scan']],
       ['ultrasound', 'N', 10, 2, 'clinic', 'beds', 'Ultrasound', 'अल्ट्रासाउंड',
         ['sonography', 'sonografi', 'सोनोग्राफी']],
