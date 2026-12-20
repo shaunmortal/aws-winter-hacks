@@ -1,5 +1,5 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
-const CACHE = 'wayfinder-v4'
+const CACHE = 'wayfinder-v5'
 const APP_FILES = [
   '/', '/styles.css', '/app.js', '/panels.js', '/guide.js', '/plan.js', '/rooms.js', '/building.js', '/directions.js', '/map.js',
   '/media.js', '/route.js', '/search.js', '/strings.js', '/icon.svg', '/icons.svg',
@@ -18,12 +18,18 @@ self.addEventListener('activate', (event) => {
     Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name)))))
 })
 
+// Saved by path, because a QR link such as /?at=reception is the same page as /
+const fetchAndSave = async (request, path) => {
+  const response = await fetch(request)
+  if (response.ok) await (await caches.open(CACHE)).put(path, response.clone())
+  return response
+}
+
 self.addEventListener('fetch', (event) => {
   const { pathname, origin } = new URL(event.request.url)
   const isAppFile = event.request.method === 'GET' && origin === location.origin &&
     !pathname.startsWith('/api/')
   if (!isAppFile) return
-  // ignoreSearch: a QR link such as /?at=g07 is the same page as /
-  event.respondWith(fetch(event.request).catch(async () =>
-    (await caches.match(event.request, { ignoreSearch: true })) ?? Response.error()))
+  event.respondWith(fetchAndSave(event.request, pathname).catch(async () =>
+    (await caches.match(pathname)) ?? Response.error()))
 })

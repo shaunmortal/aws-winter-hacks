@@ -6,6 +6,7 @@ import { walkPoints } from './walk-path.js'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const MARGIN = 6
 const GATE_Z = -33
+const LETTER = { width: 2, height: 8 } // metres on the map that keep two names apart
 
 const svg = (name, attributes, ...children) => {
   const element = document.createElementNS(SVG_NS, name)
@@ -25,7 +26,14 @@ const drawSpace = (kinds, to) => ({ type, place, x0, x1, z0, z1 }) => svg('rect'
   class: `space space-${place ? kinds.get(place) : type} ${place && place === to ? 'space-to' : ''}`,
 })
 
-const drawMark = ({ x, z }, name, kind) => svg('g', { class: `mark mark-${kind}` },
+// Earlier names win when two would lie over each other.
+const withoutOverlap = (marks) => marks.reduce((kept, mark) => {
+  const isTaken = kept.some(({ place, name }) => Math.abs(place.z - mark.place.z) < LETTER.height &&
+    Math.abs(place.x - mark.place.x) < ((name.length + mark.name.length) / 2) * LETTER.width)
+  return isTaken ? kept : [...kept, mark]
+}, [])
+
+const drawMark = ({ place: { x, z }, name, kind }) => svg('g', { class: `mark mark-${kind}` },
   svg('circle', { cx: x, cy: -z, r: 2 }), svg('text', { x, y: -z - 3.5, 'text-anchor': 'middle' }, name))
 
 /** Draws one floor and the part of the route that is on it. */
@@ -38,11 +46,14 @@ export function drawMap(container, map, { floor, path, to, here, nameOf, texts }
       x1: points[i].x, y1: -points[i].z, x2: point.x, y2: -point.z,
       class: `route route-${point.type}`,
     })] : []))
-  const names = map.places.filter((p) => p.floor === floor && !['junction', 'room'].includes(p.kind) && p.id !== to)
-    .map((p) => drawMark(p, nameOf(p), p.kind))
-  const marks = [[placeById.get(to), nameOf, 'to'], [placeById.get(here), () => texts.here, 'here']]
-    .filter(([place]) => place?.floor === floor)
-    .map(([place, textOf, kind]) => drawMark(place, textOf(place), kind))
+  const ends = [[to, 'to'], [here, 'here']].filter(([id]) => placeById.get(id)?.floor === floor)
+    .map(([id, kind]) => {
+      const place = placeById.get(id)
+      return { place, kind, name: kind === 'here' ? texts.here : nameOf(place) }
+    })
+  const names = map.places.filter((p) => p.floor === floor && !['junction', 'room'].includes(p.kind))
+    .map((place) => ({ place, kind: place.kind, name: nameOf(place) }))
+  const marks = withoutOverlap([...ends, ...names]).map(drawMark)
   container.replaceChildren(svg('svg', { viewBox: viewBox(), role: 'img', 'aria-label': texts.map },
-    ...spacesOn(floor).map(drawSpace(kinds, to)), ...names, ...route, ...marks))
+    ...spacesOn(floor).map(drawSpace(kinds, to)), ...route, ...marks))
 }
