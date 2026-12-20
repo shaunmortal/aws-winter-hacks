@@ -21,7 +21,7 @@ Built for Winter Hacks (WeMakeDevs × AWS Builder Center).
 
 (scroll to take the walk from the gate to the lab),
 or
-[straight to the app](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/?app&lang=en)Both also speak Hindi.
+[straight to the app](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/?app&lang=en). Both also speak Hindi.
 
 On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parameter Store. Bedrock and Transcribe are built in but not yet open on our new AWS account, so Claude and the browser stand in for them (see [Deploy to AWS](#-deploy-to-aws)).
 
@@ -31,9 +31,15 @@ On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parame
 
 ## 📚 Contents
 
-[🧭 Problem](#-the-problem) · [📊 Does it help?](#-does-it-help) · [✨ What it does](#-what-it-does) · [🧩 How it is built](#-how-it-is-built) · [🏃 Run it](#-run-it) · [🚀 Deploy](#-deploy-to-aws) · [🔀 Comparison](#-compared-with-other-open-source-projects) · [🚧 Limits](#-limits) · [🎨 Design](#-design) · [🤖 AI tools](#-ai-tools-used)
+[🎬 Demo](#-demo-video) · [🧭 Problem](#-the-problem) · [📊 Does it help?](#-does-it-help) · [✨ What it does](#-what-it-does) · [📸 Screens](#-screens) · [🧩 How it is built](#-how-it-is-built) · [⚡ AWS](#-aws-service-by-service) · [🏃 Run it](#-run-it) · [🚀 Deploy](#-deploy-to-aws) · [🔀 Comparison](#-compared-with-other-open-source-projects) · [🚧 Limits](#-limits) · [🎨 Design](#-design) · [🤖 AI tools](#-ai-tools-used) · [👥 Team](#-team)
 
 ---
+
+## 🎬 Demo video
+
+[![The demo video on YouTube: Wayfinder, live on AWS](docs/demo-video.jpg)](https://youtu.be/6_X4fDrTCZ0)
+
+**[Watch the demo on YouTube](https://youtu.be/6_X4fDrTCZ0)**, 2 minutes 57 seconds: the story behind it, the app in use, where each AWS service works, and what we measured.
 
 ## 🧭 The problem
 
@@ -52,6 +58,8 @@ In exit interviews with 336 first-time outpatients at Gandhi Medical College, Bh
 
 How this was measured, more cases from Indian hospitals, and the limits: [benchmark/README.md](benchmark/README.md). The scripts run with `npm run benchmark`.
 
+![The three results from the demo video: 99 %, 99 % and 92 %](docs/demo-results.jpg)
+
 ## ✨ What it does
 
 - **From here to there.** Pick or type a start and a destination: a name, a room number, or a need ("khoon kahan milega", "बुखार"). The demo hospital has 3 blocks, 4 floors and 421 numbered rooms.
@@ -64,6 +72,18 @@ How this was measured, more cases from Indian hospitals, and the limits: [benchm
 - **Works without internet** after the first visit: map, search, routes and simple messages run on the phone.
 
 The route is always calculated on the map. The AI only reads what people say or show, and its answer is checked against the real rooms, lifts and stairs, so it cannot invent a place.
+
+## 📸 Screens
+
+| Ask in your own words | Walk with it |
+| --- | --- |
+| ![A typed question, the way to the Blood Bank on the 3D map, and the calls to AWS](docs/demo-ask.jpg) | ![Live guidance on a phone: in 6 m turn right, with the corridor in 3D](docs/demo-walk.jpg) |
+| "khoon kahan milega?" becomes the way to the Blood Bank, with the metres in the cold. | The phone counts steps and turns, and Amazon Polly reads each step aloud. |
+| **A wrong turn is caught** | **A closed lift, shared** |
+| ![The red sign: you are going the wrong way, turn around](docs/demo-wrong-way.jpg) | ![Two phones and the DynamoDB table: one reports the lift, the other gets a new way](docs/demo-closed-lift.jpg) |
+| Face the wrong way, and the sign turns red at once. | One phone reports Lift A2. The row lands in DynamoDB, and the second phone gets another way. |
+
+These are frames from the demo video. The orange panel lists the calls the app makes to AWS while it is used, with the status and the time of each. The `GET /` line was added by hand. In the recording the arrow keys stand in for the phone's sensors.
 
 ## 🧩 How it is built
 
@@ -94,6 +114,39 @@ flowchart LR
 
 To describe another hospital, change `public/rooms.js` and the few positions at the top of `public/building.js`. The map, search, routes, 3D view and the AI's list of rooms all follow from them.
 
+## ⚡ AWS, service by service
+
+![The parts on AWS: API Gateway, Lambda, two DynamoDB tables, Polly, Bedrock and Parameter Store](docs/aws-architecture.jpg)
+
+Everything is in `template.yaml` and runs in ap-south-1 (Mumbai).
+
+| Service | What it does here |
+| --- | --- |
+| **Amazon API Gateway** (HTTP API) | The one address for the site and the API. It slows down heavy use: 50 requests a second in general, and 1 a second on the routes that call the AI, the voice or write a report. |
+| **AWS Lambda** | One function (Node.js 24, arm64, 512 MB) serves the site and answers the API: `api/index.js`, `api/app.js`. |
+| **Amazon DynamoDB** | Table `Reports`: closed lifts and ways. Each row has an `expiresAt` time 4 hours ahead, and DynamoDB removes it by itself (TTL). Table `Trials`: results of the test with real people, with no names. Both are paid per request. |
+| **Amazon Polly** | Reads each step aloud in Hindi and English with the neural voice Kajal (`POST /api/speak`). |
+| **Amazon Bedrock** | Asked first to read messages and photos (Amazon Nova 2 Lite). Our new account still has a limit of zero there, so the Claude API answers in its place. |
+| **AWS Systems Manager Parameter Store** | Keeps the key of the Claude API, so it is in neither the code nor the template. The function reads it from there. |
+| **Amazon Transcribe** | Built in for speech to text (`POST /api/listen`), and switched off while we are on the Free plan. The browser listens in its place. |
+| **AWS SAM and CloudFormation** | One template makes all 7 resources, and `sam deploy` brings up the whole stack. |
+
+From the AWS console of the running stack:
+
+| CloudFormation: the 7 resources | Lambda: the function behind API Gateway | DynamoDB: a closed lift in `Reports` |
+| --- | --- | --- |
+| ![The CloudFormation stack wayfinder with its 7 resources](docs/aws-cloudformation.jpg) | ![The Lambda function with API Gateway as its trigger](docs/aws-lambda.jpg) | ![The table Reports with the row lift-a2 and its expiry time](docs/aws-dynamodb.jpg) |
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/reports` | The lifts, stairs and corridors that are closed now. |
+| `POST /api/reports` | Marks one as closed, or as working again. |
+| `POST /api/ask` | A sentence in Hindi, Hinglish or English. The answer is a room or a change to the way, checked against the real map. |
+| `POST /api/photo` | A photo of a slip or of a sign. |
+| `POST /api/speak` | Text to speech with Amazon Polly. |
+| `POST /api/listen` | Speech to text with Amazon Transcribe (off on our plan). |
+| `GET` and `POST /api/trials` | The results of the test with real people. |
+
 ## 🏃 Run it
 
 Needs Node.js 24 or newer.
@@ -105,7 +158,7 @@ npm run dev            # http://localhost:4173
 npm test
 ```
 
-The local version needs no AWS account. Claude reads messages and photos in place of Bedrock, and reports are kept in memory. Without a key the app still finds places and routes. Speech in and out is left to the browser.
+The local version needs no AWS account. Claude reads messages and photos in place of Bedrock, and reports are kept in memory. Without a key the app still finds places and routes. Speech in and out is left to the browser. `npm test` runs 124 tests of the routes, the guidance, the search and the API.
 
 ## 🚀 Deploy to AWS
 
@@ -153,3 +206,7 @@ The typeface is [Anek Devanagari and Anek Latin](https://github.com/EkType/Anek)
 ## 🤖 AI tools used
 
 Claude Code helped to plan, write and test the code.
+
+## 👥 Team
+
+Team LNCTE CSE-DS: [shaunmortal](https://github.com/shaunmortal) and [harsh-1-code](https://github.com/harsh-1-code).
