@@ -15,7 +15,7 @@ const PRACTICE_METRES = 25
 const SEARCH_ICON = 'icons.svg#search'
 const API_TIMEOUT_MS = 20_000
 const params = new URLSearchParams(location.search)
-const lang = params.get('lang') === 'en' ? 'en' : 'hi'
+const lang = params.get('lang') === 'hi' ? 'hi' : 'en' // English first; ?lang=hi gives Hindi
 const t = TRIAL_STRINGS[lang]
 const app = STRINGS[lang]
 const placeById = new Map(BUILDING.places.map((p) => [p.id, p]))

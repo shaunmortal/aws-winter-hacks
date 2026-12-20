@@ -42,7 +42,7 @@ const params = new URLSearchParams(location.search)
 const opensApp = ['at', 'to', 'app'].some((name) => params.has(name))
 const startPlace = placeOrNull(params.get('at')) ?? 'main-gate'
 let state = {
-  lang: params.get('lang') === 'en' ? 'en' : 'hi',
+  lang: params.get('lang') === 'hi' ? 'hi' : 'en', // English first; ?lang=hi or the button gives Hindi
   page: placeOrNull(params.get('to')) ? 'guide' : 'home',
   from: startPlace,
   cameFrom: null, // the place before `from`, when a new way begins in the middle of a walk
