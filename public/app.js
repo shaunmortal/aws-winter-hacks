@@ -665,10 +665,11 @@ addEventListener('keydown', (event) => {
 })
 addEventListener('keyup', ({ key }) => { if (key === 'ArrowUp') live.setWalking(false) })
 addEventListener('blur', () => live.setWalking(false))
-// A button that goes in under the finger is also felt, where the phone can do that.
+// A tap that was taken is also felt, where the phone can do that. Not a finger that only scrolls a
+// list, and not the buttons on the picture: a tick there would cut off the signal for a turn.
 const TICK_MS = 8
-addEventListener('pointerdown', ({ target, pointerType }) => {
-  if (pointerType === 'touch' && target.closest?.('button:enabled, .button')) navigator.vibrate?.(TICK_MS)
+addEventListener('click', ({ target }) => {
+  if (target.closest?.('button, .button') && !target.closest('#live')) navigator.vibrate?.(TICK_MS)
 })
 $('zoom-in').onclick = () => view3d.zoom(1 / ZOOM_STEP)
 $('zoom-out').onclick = () => view3d.zoom(ZOOM_STEP)

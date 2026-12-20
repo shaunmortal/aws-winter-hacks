@@ -17,7 +17,7 @@ const SETTLE_MS = 1500 // facing the right way this long ends a warning
 const SOON_METRES = 10
 const NOW_METRES = 2.5
 const NOTHING_SAID = { id: '', ms: 0, times: 0 }
-const VIBRATE = { wrong: [220, 90, 220], turn: 90 }
+const VIBRATE = { wrong: [220, 90, 220], now: 90, arrive: [50, 80, 50, 80, 130] } // one signal for each part that is said
 
 /** What has to be said now, as { id, part }. The same id is not said twice. */
 export const announcementFor = ({ kind, at, metres, wrong }) => {
@@ -92,7 +92,7 @@ export const createLive = (building, { onFrame, onNode, onExit, onSay, isReady, 
     if (id === said.id && !isRepeat) return
     if (said.id === 'wrong' && part !== 'wrong' && (rightSince === null || ms - rightSince < SETTLE_MS)) return
     said = { id, ms, times: id === said.id ? said.times + 1 : 1 }
-    if (part === 'wrong' || part === 'now') navigator.vibrate?.(VIBRATE[part === 'wrong' ? 'wrong' : 'turn'])
+    if (VIBRATE[part]) navigator.vibrate?.(VIBRATE[part])
     onSay(part, guide)
   }
 

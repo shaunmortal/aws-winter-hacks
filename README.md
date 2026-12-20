@@ -10,7 +10,7 @@ On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parame
 
 ![The first page: the hospital gate on a foggy evening, with the line that leads inside](docs/landing.jpg)
 
-![The map: the short way and the warm way to the pharmacy, around a closed lift](docs/map.jpg)
+![The map: the short way and the warm way to the pharmacy](docs/map.jpg)
 
 ## The problem
 

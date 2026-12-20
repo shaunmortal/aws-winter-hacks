@@ -88,7 +88,7 @@ const showBoard = (view, { mode, text, note, to }) => {
     })
   }
   if ($('live-icon').getAttribute('href') !== SEARCH_ICON) $('live-icon').setAttribute('href', SEARCH_ICON)
-  $('live-banner').classList.remove('is-wrong')
+  $('live-banner').classList.remove('is-wrong', 'is-there')
   $('live-text').textContent = text
   $('live-rest').textContent = note
   $('live-go').hidden = true

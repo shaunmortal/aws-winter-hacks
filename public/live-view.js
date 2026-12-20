@@ -49,7 +49,7 @@ export const renderLive = ({ guide, kind, isFacing, isWaiting }, names) => {
   $('live-banner').classList.toggle('is-wrong', isLost)
   setText('live-text', needsFacing ? t.live.face : instructionFor(guide, names))
   const hasArrived = guide.kind === 'arrive' && guide.metres === 0
-  $('live-banner').classList.toggle('is-there', hasArrived)
+  $('live-banner').classList.toggle('is-there', hasArrived && !needsFacing)
   setText('live-rest', hasArrived ? '' : t.live.rest(Math.round(guide.rest), minutesFor(guide.rest)))
   const isDone = hasArrived && (kind === 'real' || kind === 'pad')
   $('live-go').hidden = !needsFacing && !isWaiting && !isDone
