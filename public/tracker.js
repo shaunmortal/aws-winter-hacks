@@ -6,13 +6,11 @@ import { createWalk, walkPoints } from './walk-path.js'
 
 const AHEAD_DEGREES = 50 // still counts as walking that way
 const SNAP_METRES = 6 // how far the counted steps may be off when somebody turns
-const STRIDE_ERROR = 0.15 // and after a long straight way, this share of it
+const STRIDE_ERROR = 0.2 // and after a long straight way, this share of it
 const MOST_STRIDE_ERROR = 0.4 // more than this is not a matter of somebody's stride
-const EVIDENCE = 4 // for every metre to the side, the corner may be this much closer than we thought
 const STRIDE_LIMITS = { min: 0.5, max: 0.95 } // metres
 const LEARN_METRES = 15 // a shorter way says little about somebody's stride
 const STRAY_METRES = 4 // this far the wrong way, and the person has left the way
-const TOLD_BEFORE = 2 // metres before that, people hear that they missed the turn
 const ARRIVE_METRES = 1.5
 const DOOR_METRES = 5.5 // a last stretch this short leads from the corridor into the room
 // Lifts and stairs are north of their corridor.
@@ -143,7 +141,7 @@ export const cornerAhead = (me) => {
   const { here, next } = aroundHere(me)
   const isThere = stray.metres >= STRAY_METRES && next && !walksPastCorner(me, stray.heading) &&
     isAlong(stray.heading, next.bearing ?? INTO_SHAFT) &&
-    here.end - metres <= Math.max(SNAP_METRES + stray.metres, Math.min(counted * MOST_STRIDE_ERROR, stray.metres * EVIDENCE))
+    here.end - metres <= Math.max(SNAP_METRES + stray.metres, counted * MOST_STRIDE_ERROR)
   if (!isThere) return null
   const corner = standAt(line, here.end + (next.bearing === null ? 0 : Math.min(stray.metres, next.end - next.start)))
   return { ...corner, lesson: { real: here.end - from, counted } }
@@ -200,7 +198,7 @@ export const guideFor = (me, heading = null) => {
   const isRight = heading === null || here.bearing === null || isAlong(heading, here.bearing)
   // At the corner, still looking along the corridor or out of the lift they came through.
   const isAtCorner = !isRight && Boolean(before) && metres - here.start < 0.01 &&
-    isAlong(heading, before.bearing ?? OUT_OF_SHAFT) && stray.metres < strayLimit(me, heading) - TOLD_BEFORE
+    isAlong(heading, before.bearing ?? OUT_OF_SHAFT) && stray.metres < strayLimit(me, heading)
   const turn = line.turns.find(({ at, kind }) =>
     at > metres + 0.01 || (isShaft(kind) && at === here.start) || (isAtCorner && at > metres - 0.01)) ?? line.arrive
   const isWrong = !isRight && !isAtCorner && !turnsEarly(me, around, heading)

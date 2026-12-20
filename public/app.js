@@ -159,14 +159,17 @@ const actions = {
 // When a report changes the way, the guide starts again from where the person is now.
 const applyClosures = (closures, patch = {}) => {
   const closed = new Set(closures.map(({ id }) => id))
-  const [before, here] = [plan().path.join(), whereNow({ closed })]
+  const [before, wasBlocked, here] = [plan().path.join(), plan().isBlocked, whereNow({ closed })]
   state = { ...state, closures, closed }
   const isNewWay = state.to !== null && plan().path.join() !== before
-  if (!isNewWay) return update(patch)
-  const { avoided, extraMetres } = plan()
+  const { avoided, extraMetres, isBlocked } = plan()
   const names = avoided.map((id) => nameOf(closureName(id))).join(', ')
-  // Somebody who is walking sees only the picture, so it has to say why the way is new.
-  const news = state.live && names ? { status: t().detour(names, extraMetres) } : {}
+  // Somebody who is walking sees only the picture, so it has to say what has changed.
+  const isCutOff = Boolean(state.live && isBlocked && !wasBlocked)
+  if (isCutOff) voice.say(t().noOtherWay(names), state.lang)
+  if (!isNewWay) return update(isCutOff ? { ...patch, status: t().noOtherWay(names) } : patch)
+  const why = isBlocked ? t().noOtherWay(names) : t().detour(names, extraMetres)
+  const news = state.live && names ? { status: why } : {}
   if (state.live) sayFirst = `${t().live.newWay} `
   update(restart({ ...here, typing: state.typing, ...patch, ...news }))
 }
@@ -285,6 +288,7 @@ const submitTrip = async () => {
   typedFrom = Promise.resolve(true)
   if (!hasStart || !isMyTurn()) return
   const wanted = field === 'to' && isTyped ? text : wish
+  if (wanted && isEmergency(wanted)) return actions.goTo(EMERGENCY) // no time to wait for the AI
   if (wanted) return named(wanted) ? actions.goTo(named(wanted).id) : ask(wanted)
   return state.to ? actions.goTo(state.to) : $('to').focus()
 }
@@ -492,16 +496,17 @@ function render() {
   const current = plan()
   if (state.live && current.path.length < 2) stopLive()
   if (state.live) live.follow(current.path)
-  const metresTo = distancesFrom(BUILDING, state)
+  const from = state.page === 'home' ? whereNow().from : state.from
+  const metresTo = distancesFrom(BUILDING, { ...state, from })
   const shared = {
     state, t: t(), nameOf, actions, metresTo, closureName, shafts: BUILDING.shafts,
-    from: placeById.get(state.page === 'home' ? whereNow().from : state.from), to: placeById.get(state.to),
+    from: placeById.get(from), to: placeById.get(state.to),
   }
   if (!isLanding()) keepAddress()
   renderText({ ...shared, isRecording: recording !== null })
   renderPages({
     ...shared, rooms, search, quick: QUICK_PLACES.map((id) => placeById.get(id)),
-    warmPlaces: rooms.filter((p) => p.kind === 'warmth' && p.id !== state.from && Number.isFinite(metresTo(p.id)))
+    warmPlaces: rooms.filter((p) => p.kind === 'warmth' && p.id !== from && Number.isFinite(metresTo(p.id)))
       .sort((a, b) => metresTo(a.id) - metresTo(b.id)),
   })
   renderGuide({
@@ -526,11 +531,26 @@ const leftCover = () => {
 }
 
 // The form works at once. The 3D view takes its place when it has loaded.
+// One refused file must not cost the whole 3D world, so the page is loaded again, at most twice.
+const load3d = async () => {
+  try {
+    const scene = await import('./scene.js')
+    sessionStorage.removeItem('tries3d')
+    return scene
+  } catch (error) {
+    const tries = Number(sessionStorage.getItem('tries3d'))
+    if (tries >= 2) throw error
+    sessionStorage.setItem('tries3d', tries + 1)
+    location.reload()
+    return new Promise(() => {}) // the page goes away now
+  }
+}
+
 const open3d = async () => {
   try {
     // Boards in the 3D world are painted once, so their letters have to be there before.
     const [{ createScene }] = await Promise.all([
-      import('./scene.js'), ...FONTS.map((font) => document.fonts.load(font, 'अA')),
+      load3d(), ...FONTS.map((font) => document.fonts.load(font, 'अA')),
     ])
     const stage = document.createElement('div')
     stage.className = 'stage-3d'
@@ -594,8 +614,9 @@ document.querySelectorAll('.open-app').forEach((button) => { button.onclick = op
 $('resume').onclick = () => update({ page: 'guide', status: '', typing: NOT_TYPING })
 $('end').onclick = () => {
   nextTurn('to')
+  const { from } = whereNow() // before the guidance stops
   stopLive()
-  update(restart({ to: null, page: 'home', status: '' }))
+  update(restart({ from, to: null, page: 'home', status: '' }))
 }
 $('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, ...whereNow({ stepFree: target.checked }) }))
 $('previous').onclick = () => actions.goToStep(state.step - 1)

@@ -42,7 +42,7 @@ Limits: friends on a screen are not patients in a hospital. Nobody can ask a gua
 
 Nine sentences ask for something the hospital does not have, such as a vet or an ATM; there the right answer is "not here". All nine emergencies were sent to Emergency by the AI.
 
-The first run showed a real danger: without internet, the app guessed and sent **56 %** of these sentences to a wrong room, a snake bite included. Now it only goes when at least half of the words that matter speak for a place. Otherwise it shows a list to pick from, which has the right room for 64 % of the sentences. The words for emergencies and some words for places (everyday ones and short forms from slips, such as USG and CBC) were added after that run, so the numbers of the phone are no blind result. The AI was asked once, before those words were added.
+The first run showed a real danger: without internet, the app guessed and sent **56 %** of these sentences to a wrong room, a snake bite included. Now it only goes when at least half of the words that matter speak for a place. Otherwise it shows a list to pick from, which has the right room for 66 % of the sentences. The words for emergencies and some words for places (everyday ones and short forms from slips, such as USG and CBC) were added after that run, so the numbers of the phone are no blind result. The AI was asked once, before those words were added.
 
 Limits: an AI wrote the sentences, knowing the names of the departments but not the app's word lists, and a second one agreed with the right answers without seeing them (one sentence was narrowed). Claude answered; with Amazon Bedrock the number can differ. Real patients will say things nobody thought of.
 
@@ -52,14 +52,14 @@ Limits: an AI wrote the sentences, knowing the names of the departments but not 
 
 | | First run | Now |
 | --- | --- | --- |
-| Walks that end at the right door | 82.3 % | **98.5 %** |
+| Walks that end at the right door | 82.3 % | **99.1 %** |
 | Wrong turns noticed | not comparable | 75 of 75, after 1.4 m (median) |
-| Wrong alarms | 5.3 per km | 2.8 per km |
-| Distance between the app and the person | 1.5 m (median) | 1.3 m (median), 10.6 m for the worst twentieth |
+| Wrong alarms | 5.3 per km | 1.3 per km |
+| Distance between the app and the person | 1.5 m (median) | 1.3 m (median), 11.1 m for the worst twentieth |
 
 The first run showed what went wrong: people with long or short strides were lost at the first corner. The app now learns somebody's stride there. The simulation got better as well: at first it did not plan a new way after an alarm, as the app does, so not all of the gain comes from the app.
 
-Limits: the sensor errors are our guesses, not measurements.
+Limits: the sensor errors are our guesses, not measurements. Somebody who walks straight past a corner after a long corridor hears it late, after about 11 m, because the app first takes it for short steps.
 
 ## 5. How much do the routes save?
 

@@ -90,7 +90,7 @@ export const createLive = (building, { onFrame, onNode, onExit, onSay, isReady, 
     const { id, part } = announcementFor(guide)
     const isRepeat = part === 'wrong' && ms - said.ms > REPEAT_WRONG_MS && said.times < MOST_WARNINGS
     if (id === said.id && !isRepeat) return
-    if (said.id === 'wrong' && part !== 'wrong' && ms - rightSince < SETTLE_MS) return
+    if (said.id === 'wrong' && part !== 'wrong' && (rightSince === null || ms - rightSince < SETTLE_MS)) return
     said = { id, ms, times: id === said.id ? said.times + 1 : 1 }
     if (part === 'wrong' || part === 'now') navigator.vibrate?.(VIBRATE[part === 'wrong' ? 'wrong' : 'turn'])
     onSay(part, guide)
@@ -178,6 +178,7 @@ export const createLive = (building, { onFrame, onNode, onExit, onSay, isReady, 
     face,
     /** The person has taken the lift or the stairs to the floor the guide named. */
     changeFloor: () => {
+      if (!isAtShaft(me)) return // a second tap
       // On a phone the person is upstairs already when they tap, and walks on at once.
       if (drive.kind === 'real') me = standAt(me.line, endOfShaft(me))
       else drive.rideTo = endOfShaft(me)

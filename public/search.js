@@ -1,6 +1,6 @@
 // Finding places on the phone, without internet: by name, need or room number, in Hindi, English
 // or Hinglish, also with spelling mistakes and while the word is still being typed.
-const QUALITY = { exact: 1, number: 0.9, start: 0.6, longer: 0.6, misspelt: 0.4 }
+const QUALITY = { exact: 1, number: 0.9, short: 0.7, start: 0.6, longer: 0.6, misspelt: 0.4 }
 const MIN_LETTERS = { longer: 4, misspelt: 4, misspeltStart: 5 }
 const WHOLE_WORD = 0.7 // more than any beginning of a word gets
 const SURE_SHARE = 0.5 // of the words that matter, to go there without asking
@@ -26,7 +26,7 @@ const wordsOf = (text) => clean(text).split(' ').filter(Boolean)
 // Words that say nothing about the place.
 const FILLER_WORDS = new Set(wordsOf(`
   a an the to of for my me i we is are at in near nearest where want need go going find show please room number no
-  kahan kaha kidhar h hai hain ho raha rahi hona ka ke ki ko se me mein main mai mujhe muje hame hum hu hun
+  kahan kaha jahan jaha kidhar h hai hain ho raha rahi hona ka ke ki ko se me mein main mai mujhe muje hame hum hu hun
   jana jaana jaunga milega milegi milta chahiye chaiye karna karana karani karwana lena leni dikhana batao
   paas pas najdeek sabse kamra kamre raasta rasta wala wali bhai bhaiya didi sir madam hello
   कहां कहाँ किधर है हैं हो रहा रही का के की को से में मुझे हमें हम हूं जाना मिलेगा मिलेगी चाहिए करना कराना लेना
@@ -59,7 +59,7 @@ const numberQuality = (word, number) => {
   if (word === number) return QUALITY.exact
   if (word === number.slice(1)) return QUALITY.number
   const short = number.replace(/^([a-c])0+/, '$1') // people say "room 21" for A021
-  if (word === short || word === short.slice(1)) return QUALITY.number
+  if (word === short || word === short.slice(1)) return QUALITY.short
   const isBeginning = number.startsWith(word) || (word.length > 1 && number.slice(1).startsWith(word))
   return isBeginning ? QUALITY.start : 0
 }

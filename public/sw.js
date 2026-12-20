@@ -1,6 +1,7 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
 const CACHE = 'wayfinder-v13'
 const PATIENCE_MS = 4000
+const SAVED_FIRST_MS = 30_000
 // The files of `npm run build`. From the unbundled sources this list cannot be saved, and the app
 // simply needs the internet.
 const APP_FILES = [
@@ -37,11 +38,16 @@ const fetchAndSave = async (request, path) => {
 }
 
 // With one bar of signal a request can hang for minutes, so the saved copy takes over after a while.
-const savedAfter = (path, ms) => new Promise((resolve) => {
+// After that, the other files of the page do not wait again.
+let savedUntil = 0
+const savedAfter = (path, isAnswered) => new Promise((resolve) => {
   setTimeout(async () => {
+    if (isAnswered()) return
     const saved = await caches.match(path)
-    if (saved) resolve(saved)
-  }, ms)
+    if (!saved) return
+    savedUntil = Date.now() + SAVED_FIRST_MS
+    resolve(saved)
+  }, Date.now() < savedUntil ? 0 : PATIENCE_MS)
 })
 
 self.addEventListener('fetch', (event) => {
@@ -49,7 +55,9 @@ self.addEventListener('fetch', (event) => {
   const isAppFile = event.request.method === 'GET' && origin === location.origin &&
     !pathname.startsWith('/api/')
   if (!isAppFile) return
+  let isAnswered = false
   const answer = fetchAndSave(event.request, pathname)
     .catch(async () => (await caches.match(pathname)) ?? Response.error())
-  event.respondWith(Promise.race([answer, savedAfter(pathname, PATIENCE_MS)]))
+    .finally(() => { isAnswered = true })
+  event.respondWith(Promise.race([answer, savedAfter(pathname, () => isAnswered)]))
 })

@@ -24,7 +24,7 @@ export const DEPARTMENTS = {
   A: [
     department('General OPD', 'सामान्य ओपीडी', OPD, [
       ['emergency', 'S', -25, 3, 'emergency', 'beds', 'Emergency', 'आपातकालीन',
-        ['casualty', 'accident', 'bleeding', 'khoon beh raha', 'khoon nikal raha', 'zeher', 'jahar', 'poison', 'saanp', 'snake bite', 'kutta', 'dog bite', 'current laga', 'seizure', 'ज़हर', 'सांप', 'कुत्ता', 'खून बह रहा', 'trauma', 'heart attack', 'chest pain', 'seene mein dard', 'behosh', 'unconscious',
+        ['casualty', 'sar phat gaya', 'kat gaya', 'accident', 'bleeding', 'khoon beh raha', 'khoon nikal raha', 'zeher', 'jahar', 'poison', 'saanp', 'snake bite', 'kutta', 'dog bite', 'current laga', 'seizure', 'ज़हर', 'सांप', 'कुत्ता', 'खून बह रहा', 'trauma', 'heart attack', 'chest pain', 'seene mein dard', 'behosh', 'unconscious',
           'सीने में दर्द', 'बेहोश', 'chot', 'ambulance', 'इमरजेंसी', 'एक्सीडेंट', 'चोट', 'एम्बुलेंस']],
       ['reception', 'S', -5, 1, 'service', 'counter', 'Reception', 'पंजीकरण काउंटर',
         ['registration', 'parchi', 'token', 'appointment', 'help desk', 'enquiry', 'पर्ची', 'रिसेप्शन']],

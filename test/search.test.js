@@ -161,3 +161,12 @@ test('a long message of repeated words is read quickly', () => {
 test('the short forms that doctors write on a slip are known', () => {
   expectTop({ USG: 'ultrasound', CBC: 'lab', 'LFT KFT': 'lab', TMT: 'heart-opd', '2D echo': 'heart-opd', HRCT: 'xray' })
 })
+
+test('a lift is meant by its short name, and "where" is no poison', () => {
+  assert.deepEqual(['a1', 'b2'].map((text) => search(text)[0].shaft), ['lift-a1', 'lift-b2'])
+  expectTop({ 'A 21': 'reception', 'sar phat gaya': 'emergency' })
+  assert.notEqual(top('jahan toilet ho'), 'emergency')
+  assert.equal(read('dil ka daura pada hai').to, 'emergency')
+  assert.equal(read('mirgi ka daura pada hai').to, 'emergency')
+  assert.notEqual(read('mirgi ka doctor kahan hai').to, 'emergency')
+})

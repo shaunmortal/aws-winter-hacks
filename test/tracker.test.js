@@ -151,8 +151,7 @@ test('the stride is learned at a corner, within reason, and not from a few steps
 test('somebody who walks where there is no corridor must be at the next corner already', () => {
   // Very long strides: the app thinks they are still 30 m away from the hall of Block C.
   const me = stepsOf(standAt(lineOf('main-gate', 'cancer-opd'), 0), NORTH, 129)
-  assert.equal(cornerAhead(stepsOf(me, WEST, 6)), null) // may be a bench at the side
-  const turned = stepsOf(me, WEST, 11)
+  const turned = stepsOf(me, WEST, 6)
   assert.equal(findExit(BUILDING, turned), null)
   const found = cornerAhead(turned)
   assert.equal(found.line.walk.at(found.metres).z, 90)
