@@ -8,6 +8,10 @@ Built for Winter Hacks (WeMakeDevs × AWS Builder Center).
 
 On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parameter Store. Bedrock and Transcribe are built in but not yet open on our new AWS account, so Claude and the browser stand in for them (see [Deploy to AWS](#deploy-to-aws)).
 
+![The first page: the hospital gate on a foggy evening, with the line that leads inside](docs/landing.jpg)
+
+![The map: the short way and the warm way to the pharmacy, around a closed lift](docs/map.jpg)
+
 ## The problem
 
 In a large public hospital people walk from desk to desk with a slip in their hand. The signs are many, the buildings are joined by open courtyards, and on a winter night every wrong turn is a walk through the cold. When a lift is out of order, everybody finds out only when they stand in front of it.
