@@ -466,7 +466,6 @@ const renderPreview = (path, steps, node) => {
 
 const renderStage = (current) => {
   const { path, steps } = current
-  const isWalk = state.mode === 'walk'
   document.body.classList.toggle('is-live', state.live !== null)
   document.body.classList.toggle('is-landing', isLanding())
   if (!state.live) document.body.classList.remove('is-in-cold')

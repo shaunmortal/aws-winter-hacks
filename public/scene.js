@@ -38,8 +38,9 @@ const LINE_BEFORE_GATE = 26 // on the landing page the line starts at the feet
 const DOOR_LIGHTS = [[0, 2, -9], [0, 2, 9.5], [0, 2, 35.5]]
 const ROUTE_WIDTH = { map: 1.15, walk: 0.5 }
 const FULL_SIZE_DISTANCE = 110 // from further away the route, the pin and the dot grow
-// The part of the picture that tabs and buttons do not cover: a share of the width, and pixels.
-const FREE_AREA = { x: 0.86, top: 90, bottom: 40 }
+// The part of the picture that tabs and buttons do not cover: a share of the width, and pixels
+// at the top and the bottom. On a very low map a part of it is used in any case.
+const FREE_AREA = { x: 0.86, top: 90, bottom: 40, least: 0.6 }
 const PADDING = { step: 11, route: 4, floor: 1, tour: 15 }
 const NEAREST_FRAME = 48 // close enough to read the door numbers, with some rooms around
 const ZOOM_LIMITS = { min: 14, max: 340 }
@@ -194,7 +195,7 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
     const probe = new PerspectiveCamera(FOV.map, camera.aspect, 0.1, 700)
     const covered = leftCover() / container.clientWidth
     lens(probe, leftCover())
-    const edge = (pixels) => 1 - (2 * pixels) / container.clientHeight
+    const edge = (pixels) => Math.max(FREE_AREA.least, 1 - (2 * pixels) / container.clientHeight)
     const fits = (distance) => {
       probe.position.copy(lookAt).addScaledVector(from, distance)
       probe.lookAt(lookAt)

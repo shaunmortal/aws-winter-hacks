@@ -444,6 +444,13 @@ summary::after { content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin:
   #floors span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* "First", not "First floor" */
 }
 
+/* A phone held sideways */
+@media (max-height: 30rem) and (max-width: 63.99rem) {
+  .stack, #legend { display: none; }
+  #mini { width: 6rem; height: 6rem; }
+  .is-live #status:not(:empty) { top: calc(var(--bar) + 6.25rem); left: 7.5rem; right: 14.5rem; padding: 0.5rem 0.75rem; font-size: 0.9375rem; }
+}
+
 @media (max-width: 23rem) { .way-card { padding-inline: 0.75rem; } .way-card strong { font-size: 1.0625rem; } } /* metres and minutes in one line */
 
 @media (min-width: 64rem) {
