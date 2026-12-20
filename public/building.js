@@ -3,7 +3,7 @@
 // and by a covered corridor on the east side (longer, warm).
 
 const junction = (id, floor, x, z) =>
-  ({ id, name: id, hi: id, floor, x, z, kind: 'junction', aliases: [] })
+  ({ id, name: 'this spot', hi: 'इस जगह', floor, x, z, kind: 'junction', aliases: [] })
 
 const place = (id, name, hi, floor, x, z, kind, aliases) =>
   ({ id, name, hi, floor, x, z, kind, aliases })

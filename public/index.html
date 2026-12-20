@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b2a33">
+  <meta name="description" content="Find your way inside the hospital, by the warm way.">
+  <title>Wayfinder</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Wayfinder</h1>
+    <button id="lang" type="button"></button>
+  </header>
+
+  <main>
+    <section class="panel">
+      <label class="field">
+        <span data-t="from"></span>
+        <select id="from"></select>
+      </label>
+
+      <form id="ask" class="field">
+        <label for="query" data-t="where"></label>
+        <div class="row">
+          <input id="query" type="text" maxlength="500" autocomplete="off" enterkeyhint="go" required>
+          <button class="primary" type="submit" data-t="go"></button>
+        </div>
+      </form>
+
+      <div class="row wrap">
+        <button id="mic" type="button" aria-pressed="false"></button>
+        <label class="button">
+          <span data-t="slip"></span>
+          <input class="hidden-input" type="file" accept="image/*" capture="environment" data-task="slip">
+        </label>
+        <label class="button">
+          <span data-t="sign"></span>
+          <input class="hidden-input" type="file" accept="image/*" capture="environment" data-task="sign">
+        </label>
+      </div>
+
+      <h2 data-t="quick"></h2>
+      <div id="quick" class="row wrap"></div>
+      <h2 data-t="warmPlaces"></h2>
+      <div id="warm-places" class="row wrap"></div>
+    </section>
+
+    <p id="status" role="status"></p>
+
+    <section class="panel">
+      <div class="row wrap">
+        <label class="switch"><input id="warm" type="checkbox"><span data-t="warm"></span></label>
+        <label class="switch"><input id="step-free" type="checkbox"><span data-t="stepFree"></span></label>
+      </div>
+      <p id="summary"></p>
+      <div id="map"></div>
+      <p class="legend">
+        <span class="key key-warm" data-t="keyWarm"></span>
+        <span class="key key-cold" data-t="keyCold"></span>
+      </p>
+    </section>
+
+    <section id="guide" class="panel" hidden>
+      <ol id="steps"></ol>
+      <div class="row">
+        <button id="previous" type="button" data-t="previous"></button>
+        <button id="next" class="primary" type="button" data-t="next"></button>
+      </div>
+      <div class="row wrap">
+        <button id="speak" type="button" data-t="speak"></button>
+        <button id="blocked" type="button" data-t="blocked"></button>
+        <a id="share" class="button" target="_blank" rel="noopener" data-t="share"></a>
+      </div>
+    </section>
+
+    <button id="clear-blocked" type="button" data-t="clearBlocked" hidden></button>
+    <p class="note" data-t="demoNote"></p>
+  </main>
+</body>
+</html>

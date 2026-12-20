@@ -5,6 +5,7 @@
   "type": "module",
   "files": ["api", "public"],
   "scripts": {
+    "dev": "node test/dev-server.js",
     "test": "node --test test/*.test.js"
   }
 }
