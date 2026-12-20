@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Wayfinder - warm indoor navigation for hospitals in winter
+
+Parameters:
+  ModelId:
+    Type: String
+    Default: global.amazon.nova-2-lite-v1:0
+
+Resources:
+  Reports:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: link
+          AttributeType: S
+      KeySchema:
+        - AttributeName: link
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 50
+        ThrottlingBurstLimit: 100
+
+  App:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: api/index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 28
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Reports
+          MODEL_ID: !Ref ModelId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:Scan]
+              Resource: !GetAtt Reports.Arn
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-*
+                - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*.amazon.nova-*
+            # These two actions do not support resource-level permissions.
+            - Effect: Allow
+              Action: [polly:SynthesizeSpeech, transcribe:StartStreamTranscription]
+              Resource: '*'
+      Events:
+        Everything:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+
+Outputs:
+  Url:
+    Description: Open this on a phone
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}

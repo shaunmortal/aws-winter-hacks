@@ -1,0 +1,120 @@
+import { readFile } from 'node:fs/promises'
+import { extname, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { BUILDING } from '../public/building.js'
+import { linkKey } from '../public/route.js'
+
+const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url))
+const MAX_TEXT_LENGTH = 500
+const MAX_IMAGE_BASE64 = 4_000_000
+const MAX_AUDIO_BASE64 = 1_000_000
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
+}
+
+const placeById = new Map(BUILDING.places.map((p) => [p.id, p]))
+const realLinks = new Set(BUILDING.links.map((l) => linkKey(l.a, l.b)))
+
+class BadRequest extends Error {}
+
+const json = (statusCode, body) => ({
+  statusCode,
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  body: JSON.stringify(body),
+})
+const ok = (data) => json(200, { success: true, data, error: null })
+const fail = (statusCode, error) => json(statusCode, { success: false, data: null, error })
+
+const parseBody = (event) => {
+  const raw = event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body
+  try {
+    const body = JSON.parse(raw)
+    if (body && typeof body === 'object') return body
+  } catch {
+    // falls through to the same answer as a non-object body
+  }
+  throw new BadRequest('Body must be a JSON object')
+}
+
+const requireText = (value, field) => {
+  if (typeof value !== 'string' || !value.trim() || value.length > MAX_TEXT_LENGTH) {
+    throw new BadRequest(`${field} must be 1 to ${MAX_TEXT_LENGTH} characters`)
+  }
+  return value.trim()
+}
+
+const requireBase64 = (value, field, maxLength) => {
+  const valid = typeof value === 'string' && value.length <= maxLength &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(value)
+  if (!valid) throw new BadRequest(`${field} must be base64, at most ${maxLength} characters`)
+  return Buffer.from(value, 'base64')
+}
+
+const language = ({ lang }) => (lang === 'en' ? 'en' : 'hi')
+
+const createRoutes = (aws) => ({
+  'POST /api/ask': async (body) => aws.understand({
+    task: 'ask',
+    text: requireText(body.text, 'text'),
+    lang: language(body),
+    from: placeById.get(body.from),
+  }),
+  'POST /api/photo': async (body) => aws.understand({
+    task: body.task === 'sign' ? 'sign' : 'slip',
+    image: requireBase64(body.image, 'image', MAX_IMAGE_BASE64),
+    lang: language(body),
+  }),
+  'POST /api/listen': async (body) => ({
+    text: await aws.transcribe({
+      pcm: requireBase64(body.audio, 'audio', MAX_AUDIO_BASE64),
+      lang: language(body),
+    }),
+  }),
+  'POST /api/speak': async (body) => ({
+    mp3: await aws.speak({ text: requireText(body.text, 'text'), lang: language(body) }),
+  }),
+  'GET /api/reports': async () => ({ blocked: await aws.listReports() }),
+  // ponytail: anyone can report and reports expire by themselves, add staff login for real use
+  'POST /api/reports': async ({ a, b }) => {
+    const link = linkKey(String(a), String(b))
+    if (!realLinks.has(link)) throw new BadRequest('No such way on the map')
+    await aws.saveReport(link)
+    return { link }
+  },
+})
+
+const serveFile = async (path) => {
+  const file = resolve(PUBLIC_DIR, `.${path === '/' ? '/index.html' : path}`)
+  const type = CONTENT_TYPES[extname(file)]
+  if (!type || !file.startsWith(PUBLIC_DIR + sep)) return fail(404, 'Not found')
+  try {
+    const body = await readFile(file, 'utf8')
+    return { statusCode: 200, headers: { 'content-type': type, 'cache-control': 'no-cache' }, body }
+  } catch (error) {
+    if (error.code === 'ENOENT') return fail(404, 'Not found')
+    throw error
+  }
+}
+
+/** Builds the Lambda handler. `aws` holds the AWS calls, so tests can pass fakes. */
+export const createApp = (aws) => {
+  const routes = createRoutes(aws)
+  return async (event) => {
+    const { method } = event.requestContext.http
+    const route = `${method} ${event.rawPath}`
+    try {
+      if (Object.hasOwn(routes, route)) {
+        return ok(await routes[route](method === 'POST' ? parseBody(event) : {}))
+      }
+      return method === 'GET' ? await serveFile(event.rawPath) : fail(404, 'Not found')
+    } catch (error) {
+      if (error instanceof BadRequest) return fail(400, error.message)
+      console.error(route, error)
+      return fail(502, 'Service is busy, please try again')
+    }
+  }
+}
