@@ -4,6 +4,10 @@ Find your way inside a big hospital, by the shortest way or by the warm one, and
 
 Built for Winter Hacks (WeMakeDevs × AWS Builder Center).
 
+**Try it:** https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com
+
+On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parameter Store. Bedrock and Transcribe are built in but not yet open on our new AWS account, so Claude and the browser stand in for them (see [Deploy to AWS](#deploy-to-aws)).
+
 ## The problem
 
 In a large public hospital people walk from desk to desk with a slip in their hand. The signs are many, the buildings are joined by open courtyards, and on a winter night every wrong turn is a walk through the cold. When a lift is out of order, everybody finds out only when they stand in front of it.
@@ -11,7 +15,7 @@ In a large public hospital people walk from desk to desk with a slip in their ha
 ## What it does
 
 - **From here to there.** Pick or type a start and a destination: a name, a room number, or a need ("khoon kahan milega", "बुखार"). The demo hospital has 3 blocks, 4 floors and 421 numbered rooms.
-- **Shortest way, or the warm way.** When the shortest way crosses an open courtyard, the app also shows a longer one that stays indoors, with the metres in the cold for both.
+- **Shortest way, or the warm way.** When the shortest way crosses an open courtyard, the app also shows a longer one that stays indoors as far as it can, with the metres in the cold for both.
 - **A closed lift is reported once.** Anyone can mark a lift, stairs or corridor as closed. Everybody on that way gets another one within seconds, with the extra distance. A report goes away after 4 hours, or when somebody says the lift works again.
 - **Follow-ups in your own words.** "lift band hai yaar", "mummy cannot climb stairs" or "now take me to the pharmacy" change the way you are on.
 - **Photos.** A photo of the slip sets the destination. A photo of a sign sets where you are.
