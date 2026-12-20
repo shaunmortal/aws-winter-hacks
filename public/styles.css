@@ -279,6 +279,19 @@ nav [aria-current] .icon { animation: key-down 0.3s var(--ease); }
   transform: translate(-50%, -54%);
 }
 #mini::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2.25rem; height: 2.25rem; border: 3px solid #fff; border-radius: 50%; background: var(--ink); box-shadow: 0 1px 6px rgb(31 41 48 / 0.35); transform: translate(-50%, -50%); }
+/* The lens has a turned rim, bright where the light comes from, and one glint on the glass. */
+#mini { isolation: isolate; border-color: transparent; background: linear-gradient(#dfe4da, #dfe4da) padding-box, linear-gradient(145deg, #fff 35%, #d3dbe3) border-box; }
+#mini::before { background: radial-gradient(circle at 28% 18%, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 10%); }
+/* The dot in the middle is the person. It takes the colour of the sign, so the two never disagree. */
+#mini::after { background-image: radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0) 48%); transition: background-color 0.3s; }
+/* Out in the cold the whole instrument shows it, not only the edge of the picture: the rim of the lens
+   frosts over, and the tile of the sign and the dot of the person turn blue. Back inside, all of it clears. */
+#mini-map::after { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side, rgb(235 244 250 / 0) 70%, rgb(235 244 250 / 0.8)); opacity: 0; transition: opacity 1.2s; pointer-events: none; }
+.is-in-cold #mini-map::after { opacity: 1; }
+.is-in-cold #live-banner:not(.is-wrong, .is-there) .icon { background-color: var(--cold); }
+.is-in-cold #mini::after { background-color: var(--cold); }
+#live-banner.is-wrong ~ #mini::after { background-color: var(--danger); }
+#live-banner.is-there ~ #mini::after { background-color: var(--warm); }
 #live-tools { position: absolute; right: 0.75rem; bottom: calc(var(--overlap) + 0.75rem); display: grid; justify-items: end; gap: 0.5rem; }
 #live-go, #go { min-height: 3.5rem; padding: 0.5rem 1.5rem; border-radius: 1.75rem; font-size: 1.1875rem; font-weight: 600; }
 /* A light runs over the button that starts the walk, twice, so the eye finds it. Then the step below is read in peace. */
@@ -559,6 +572,11 @@ summary::after { content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin:
   header { top: 1rem; padding: 0 1rem 0 1.375rem; border-radius: 1.5rem 1.5rem 0 0; box-shadow: none; }
   .brand small { display: block; padding-left: 0.625rem; border-left: 1px solid var(--line); }
   nav { position: absolute; inset: 100% 0 auto; padding: 0 0.5rem; box-shadow: 0 1px 0 var(--line); }
+  /* The name, the menu and the page are one slab: the soft light of the page runs on under the name
+     and the menu, and the small spheres begin below them instead of behind them. */
+  header { background: radial-gradient(circle at 105% -2rem, #fff, rgb(255 255 255 / 0) 15rem), var(--card); }
+  nav { background: radial-gradient(circle at 105% calc(-2rem - var(--bar)), #fff, rgb(255 255 255 / 0) 15rem), var(--card); }
+  main section::after { top: calc(var(--bar) + var(--tabs)); max-height: calc(100% - var(--bar) - var(--tabs)); }
   main { top: 1rem; max-width: none; min-height: 0; height: calc(100vh - 2rem); margin: 0; padding: calc(var(--bar) + var(--tabs) + 1.25rem) 1.375rem 1.5rem; overflow-y: auto; scrollbar-width: thin; border-radius: 1.5rem; }
   body:not(.is-landing) :is(header, main) { animation: settle 0.5s var(--ease) both; }
   #mini { width: 12rem; height: 12rem; }
