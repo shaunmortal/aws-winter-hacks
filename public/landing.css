@@ -9,7 +9,7 @@
 .is-landing #stage { position: fixed; inset: 0 0 auto; width: auto; height: 100vh; height: 100lvh; background: #56708c; pointer-events: none; }
 .is-landing :is(#floors, #modes, #legend, #live-stop, #live-tools, .tag-room) { display: none !important; }
 .is-landing :is(.tag, #live button) { pointer-events: none; }
-.is-landing #live-banner { top: 4.75rem; color: var(--ink); left: 30vw; width: max-content; max-width: calc(100% - 2rem); padding-right: 1.5rem; transform-origin: 50% -4rem; transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.3s; }
+.is-landing #live-banner { top: 4.75rem; left: 30vw; width: max-content; max-width: calc(100% - 2rem); padding-right: 1.5rem; transform-origin: 50% -4rem; transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.3s; }
 /* Not at the start, where the gate is seen, and not over the map at the end. */
 .is-landing.is-tour-over :is(#live-banner, #mini) { opacity: 0; transform: translateY(-9rem); }
 .is-landing #mini { left: auto; right: 1.5rem; bottom: 3rem; transition: opacity 0.4s, transform 0.4s; }

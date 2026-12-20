@@ -95,7 +95,7 @@ button:hover:enabled, .button:hover { background: var(--softer); }
 button:active:enabled, .button:active { transform: scale(0.98); }
 button:disabled { opacity: 0.4; cursor: default; }
 .primary, #live-go, #go { background: var(--warm); color: #fff; }
-:is(.primary, #live-go, #go):hover:enabled { background: var(--warm-deep); }
+button:where(.primary, #live-go, #go):hover:enabled { background: var(--warm-deep); }
 input[type=text] { width: 100%; min-width: 0; }
 input::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible, .button:focus-within { outline: 2.5px solid var(--cold-line); outline-offset: 2px; }

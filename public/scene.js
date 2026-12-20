@@ -189,6 +189,7 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
 
   // Moves the camera back until everything in focus fits between the tabs and the buttons.
   const frameFloor = ({ isWide = false } = {}) => {
+    if (container.clientHeight === 0) return // no map while somebody types on a phone
     const corners = focusPoints(isWide)
     const lookAt = corners[0].clone().add(corners[3]).multiplyScalar(0.5)
     const from = CAMERA_FROM[shown.mode]
