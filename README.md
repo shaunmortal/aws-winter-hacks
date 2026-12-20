@@ -18,7 +18,9 @@ Find your way inside a big hospital, by the shortest way or by the warm one, and
 Built for Winter Hacks (WeMakeDevs × AWS Builder Center).
 
 **Try it:** https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/?lang=en
+
 (scroll to take the walk from the gate to the lab), or
+
 [straight to the app](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/?app&lang=en). 
 Both also speak Hindi.
 
