@@ -119,6 +119,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 input[type=text] { width: 100%; min-width: 0; background: var(--well); box-shadow: var(--press); }
 input::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible, .button:focus-within { outline: 2.5px solid var(--cold-line); outline-offset: 2px; }
+/* On the sheet the ring lies on the shadows of raised buttons, so it is darker there. */
+:is(header, main, #where) :focus-visible, main .button:focus-within { outline-color: var(--cold); }
 
 /* The name, and the menu: at the bottom of a phone, under the name on a desktop */
 header {
@@ -246,7 +248,7 @@ nav [aria-current] .icon { animation: key-down 0.3s var(--ease); }
 #live-banner.is-there ~ #live-tools #live-go { animation: arrive 0.35s 0.35s var(--ease) backwards; }
 #live-stop { flex: none; background: rgb(31 41 48 / 0.07); box-shadow: none; color: inherit; }
 #live-stop:hover:enabled { background: rgb(31 41 48 / 0.13); }
-.is-wrong #live-stop { background: rgb(255 255 255 / 0.2); }
+.is-wrong #live-stop { background: rgb(0 0 0 / 0.2); } /* white on a lighter chip was under 4.5:1 */
 #mini {
   position: absolute;
   left: 0.75rem;
@@ -494,7 +496,7 @@ main section > * { min-width: 0; }
 .way-card strong { font-size: 1.1875rem; font-weight: 620; font-variant-numeric: tabular-nums; }
 .way-card small { font-size: 0.875rem; font-weight: 420; }
 /* The chosen way stays pressed in. */
-.way-card[aria-pressed=true], .way-card[aria-pressed=true]:hover:enabled { background: var(--well); box-shadow: var(--press), inset 0 0 0 2px var(--ink); translate: none; }
+.way-card[aria-pressed=true], .way-card[aria-pressed=true]:hover:enabled { background: var(--well); box-shadow: inset 0 0 0 2px var(--ink), var(--press); translate: none; } /* the ring first, so the light of the well does not wash it out */
 .way-card[aria-pressed=true] b { color: var(--ink); }
 .way-only { cursor: default; }
 .way-only[aria-pressed=true], .way-only[aria-pressed=true]:hover:enabled { background: var(--face); box-shadow: var(--raise-small); }
