@@ -1,16 +1,21 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
-const CACHE = 'wayfinder-v9'
+const CACHE = 'wayfinder-v11'
+// The files of `npm run build`. From the unbundled sources this list cannot be saved, and the app
+// simply needs the internet.
 const APP_FILES = [
-  '/', '/styles.css', '/app.js', '/panels.js', '/guide.js', '/plan.js', '/rooms.js', '/building.js', '/directions.js', '/map.js',
-  '/media.js', '/route.js', '/search.js', '/message.js', '/strings.js', '/icon.svg', '/icons.svg',
-  '/app.webmanifest', '/walk-path.js', '/floor-plan.js', '/scene.js', '/scene-building.js',
-  '/scene-labels.js', '/scene-outdoors.js', '/scene-rooms.js', '/scene-route.js',
-  '/scene-shapes.js', '/scene-textures.js', '/vendor/three.js',
+  '/', '/styles.css', '/app.js', '/shared.js', '/scene.js', '/vendor/three.js', '/icon.svg', '/icons.svg',
+  '/app.webmanifest',
 ]
+
+// One after the other, because a small server refuses many requests at once.
+const saveApp = async () => {
+  const cache = await caches.open(CACHE)
+  for (const file of APP_FILES) await cache.add(file)
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting() // or an old saved copy would answer until every tab is closed
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_FILES)))
+  event.waitUntil(saveApp())
 })
 
 self.addEventListener('activate', (event) => {
@@ -21,6 +26,7 @@ self.addEventListener('activate', (event) => {
 // Saved by path, because a QR link such as /?at=reception is the same page as /
 const fetchAndSave = async (request, path) => {
   const response = await fetch(request)
+  if (response.status >= 500) throw new Error(`Server is busy: ${response.status}`) // the saved copy helps
   if (response.ok) await (await caches.open(CACHE)).put(path, response.clone())
   return response
 }

@@ -117,7 +117,7 @@ nav button { position: relative; }
 
 /* Map */
 #stage { position: sticky; top: var(--bar); z-index: 2; height: 46svh; overflow: hidden; background: #dde7ee; }
-.is-walking #stage { height: 56svh; }
+.is-live #stage { height: calc(100svh - var(--bar) - var(--tabs) - env(safe-area-inset-bottom)); }
 #map, .stage-3d { position: absolute; inset: 0; }
 #map canvas { display: block; width: 100%; height: 100%; }
 #stage::after {
@@ -154,7 +154,72 @@ nav button { position: relative; }
   font-size: 0.875rem;
 }
 #legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
-#stop-walk { position: absolute; z-index: 1; left: 50%; bottom: 1rem; transform: translateX(-50%); box-shadow: 0 2px 10px rgb(16 53 59 / 0.35); }
+
+/* Live guidance */
+#live { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+#live button { pointer-events: auto; }
+#live-banner {
+  position: absolute;
+  inset: 0.625rem 0.625rem auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--deep);
+  box-shadow: 0 3px 14px rgb(16 53 59 / 0.45);
+  color: #fff;
+  transition: background 0.2s;
+}
+#live-banner p { flex: 1; min-width: 0; }
+#live-banner .icon { width: 3.25rem; height: 3.25rem; padding: 0.5rem; border-radius: 12px; background: var(--warm); }
+#live-banner b { display: block; font-size: 1.375rem; line-height: 1.25; }
+#live-banner small { color: #bcd2d5; }
+#live-banner.is-wrong { background: var(--danger); }
+#live-banner.is-wrong .icon { background: #7d120c; }
+#live-banner.is-wrong small { color: #ffe1de; }
+#live-stop { flex: none; background: transparent; border-color: rgb(255 255 255 / 0.55); color: #fff; }
+#mini {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  width: 10rem;
+  height: 10rem;
+  padding: 0;
+  overflow: hidden;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #cfe0d0;
+  box-shadow: 0 3px 14px rgb(16 53 59 / 0.45);
+}
+#mini-map { position: absolute; inset: 0; }
+#mini-map svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+#mini-map .mark:not(.mark-to) { display: none; }
+#mini-map .mark text { display: none; }
+#mini-map .mark circle { r: 2.6px; }
+#mini i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.625rem;
+  height: 1.75rem;
+  background: var(--brand);
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+  transform: translate(-50%, -50%);
+}
+#mini::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: rgb(255 255 255 / 0.75); transform: translate(-50%, -50%); z-index: 0; }
+#mini i { z-index: 1; }
+#live-tools { position: absolute; right: 0.75rem; bottom: 0.75rem; display: grid; justify-items: end; gap: 0.5rem; }
+#live-go { min-height: 3.5rem; padding: 0.5rem 1.25rem; background: var(--warm); border-color: var(--warm); font-size: 1.1875rem; box-shadow: 0 3px 14px rgb(16 53 59 / 0.45); }
+#pad { display: flex; gap: 0.5rem; }
+.is-live .stack { bottom: 5.25rem; } /* above the buttons for walking */
+#pad button { width: 3.75rem; height: 3.75rem; padding: 0; border-radius: 50%; box-shadow: 0 3px 14px rgb(16 53 59 / 0.45); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#pad .icon { width: 2rem; height: 2rem; }
+/* The picture says all of this while somebody walks. */
+.is-live :is(#go, #step-card, #page-guide .trio, #preview) { display: none; }
+#go { min-height: 3.5rem; background: var(--warm); border-color: var(--warm); font-size: 1.1875rem; }
 
 .dot { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--muted); }
 .dot-clinic { background: var(--clinic); }
@@ -286,7 +351,7 @@ main section > * { min-width: 0; }
 .switch { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; cursor: pointer; }
 .switch input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--brand); }
 #end { border-color: var(--danger); color: var(--danger); }
-.has-no-way :is(#progress, .trio, #preview, #choice-title, #choice, #problem, #page-guide > details) { display: none; }
+.has-no-way :is(#go, #progress, .trio, #preview, #choice-title, #choice, #problem, #page-guide > details) { display: none; }
 summary { min-height: 2.75rem; padding: 0.5rem 0; font-weight: 600; color: var(--brand); cursor: pointer; }
 #steps { margin: 0; padding-left: 1.5rem; }
 #steps button { width: 100%; justify-content: flex-start; border-color: transparent; background: none; font-weight: 400; text-align: left; }
@@ -325,7 +390,7 @@ summary { min-height: 2.75rem; padding: 0.5rem 0; font-weight: 600; color: var(-
     height: 100vh;
     padding: 0.875rem;
   }
-  header, main, #stage, .is-walking #stage { position: relative; top: 0; height: auto; min-height: 0; border-radius: 16px; }
+  header, main, #stage, .is-live #stage { position: relative; top: 0; height: auto; min-height: 0; border-radius: 16px; }
   header { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1.5rem; padding: 1rem 0.75rem; }
   .brand small { display: block; }
   nav { position: static; display: grid; grid-template-columns: 1fr; gap: 0.25rem; padding: 0; background: none; }
@@ -334,6 +399,7 @@ summary { min-height: 2.75rem; padding: 0.5rem 0; font-weight: 600; color: var(-
   #lang { margin-top: auto; min-height: 3rem; }
   main { order: 1; width: 100%; max-width: none; margin: 0; overflow-y: auto; background: var(--card); }
   #stage { order: 2; }
+  #mini { width: 14rem; height: 14rem; }
   #floors button { padding: 0.375rem 1rem; font-size: 1rem; }
 }
 

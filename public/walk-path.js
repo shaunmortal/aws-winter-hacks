@@ -50,7 +50,7 @@ export const walkPoints = ({ places, links }, path) => {
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, (a.level - b.level) * STOREY)
 
-/** Lets a camera ask "where am I after this many metres?" */
+/** Answers "where am I after this many metres?". `reached` is the metres at every point. */
 export const createWalk = (points) => {
   const reached = points.reduce((sums, point, i) =>
     (i === 0 ? [0] : [...sums, sums[i - 1] + distance(points[i - 1], point)]), [])
@@ -67,5 +67,5 @@ export const createWalk = (points) => {
       type: b.type, node: part === 1 ? b.node : a.node,
     }
   }
-  return { length, at, metresToNode: (node) => reached[points.findIndex((p) => p.node === node)] }
+  return { length, reached, at, metresToNode: (node) => reached[points.findIndex((p) => p.node === node)] }
 }

@@ -8,8 +8,17 @@
   <title>Wayfinder</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="app.webmanifest">
-  <link rel="stylesheet" href="styles.css">
-  <script type="module" src="app.js"></script>
+  <script>
+    // A busy server may refuse a file. The page then loads again, a few times at most.
+    const loadAgain = () => {
+      const tries = Number(sessionStorage.getItem('tries') ?? 0)
+      if (tries >= 5) return
+      sessionStorage.setItem('tries', tries + 1)
+      setTimeout(() => location.reload(), 600 * (tries + 1))
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css" onerror="loadAgain()">
+  <script type="module" src="app.js" onerror="loadAgain()" onload="sessionStorage.removeItem('tries')"></script>
 </head>
 <body>
   <header>
@@ -34,6 +43,7 @@
       <div class="pills" role="group">
         <button type="button" data-mode="2d">2D</button>
         <button type="button" data-mode="3d">3D</button>
+        <button type="button" data-mode="walk" id="look-ahead" hidden><svg class="icon"><use href="icons.svg#walk"/></svg></button>
       </div>
       <div class="pills">
         <button type="button" id="zoom-in"><svg class="icon"><use href="icons.svg#plus"/></svg></button>
@@ -41,7 +51,22 @@
         <button type="button" id="fit"><svg class="icon"><use href="icons.svg#fit"/></svg></button>
       </div>
     </div>
-    <button type="button" id="stop-walk" class="primary" hidden data-t="showMap"></button>
+    <div id="live" hidden>
+      <div id="live-banner">
+        <svg class="icon"><use id="live-icon"/></svg>
+        <p><b id="live-text"></b><small id="live-rest"></small></p>
+        <button type="button" id="live-stop"></button>
+      </div>
+      <button type="button" id="mini"><span id="mini-map"></span><i></i></button>
+      <div id="live-tools">
+        <button type="button" id="live-go" class="primary" hidden></button>
+        <div id="pad" hidden>
+          <button type="button" data-turn="left"><svg class="icon"><use href="icons.svg#left"/></svg></button>
+          <button type="button" id="pad-walk" class="primary"><svg class="icon"><use href="icons.svg#straight"/></svg></button>
+          <button type="button" data-turn="right"><svg class="icon"><use href="icons.svg#right"/></svg></button>
+        </div>
+      </div>
+    </div>
     <p id="legend"></p>
   </section>
 
@@ -103,6 +128,7 @@
       </div>
       <div id="detour" hidden></div>
       <div id="step-card"><svg class="icon"><use id="step-icon"/></svg><p><b id="step-text"></b><small id="step-count"></small></p></div>
+      <button id="go" class="primary" type="button"><svg class="icon"><use href="icons.svg#walk"/></svg><span></span></button>
       <div id="progress" aria-hidden="true"></div>
       <div class="trio">
         <button id="previous" type="button"><svg class="icon"><use href="icons.svg#back"/></svg><span data-t="previous"></span></button>

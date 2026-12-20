@@ -5,11 +5,14 @@
   "type": "module",
   "files": [
     "api",
-    "public"
+    "public",
+    "dist"
   ],
   "scripts": {
     "dev": "node test/dev-server.js",
     "test": "node --test test/*.test.js",
+    "build": "rm -rf dist && esbuild public/app.js public/scene.js --bundle --splitting --minify --format=esm --chunk-names=shared --external:./vendor/three.js --outdir=dist && cp -R public/*.html public/*.css public/*.svg public/*.webmanifest public/sw.js public/vendor dist/",
+    "deploy": "npm test && npm run build && sam build && sam deploy --no-fail-on-empty-changeset",
     "vendor": "esbuild scripts/three-entry.js --bundle --minify --format=esm --legal-comments=eof --outfile=public/vendor/three.js"
   },
   "dependencies": {

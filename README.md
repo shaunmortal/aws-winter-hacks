@@ -19,7 +19,8 @@ In a large public hospital people walk from desk to desk with a slip in their ha
 - **A closed lift is reported once.** Anyone can mark a lift, stairs or corridor as closed. Everybody on that way gets another one within seconds, with the extra distance. A report goes away after 4 hours, or when somebody says the lift works again.
 - **Follow-ups in your own words.** "lift band hai yaar", "mummy cannot climb stairs" or "now take me to the pharmacy" change the way you are on.
 - **Photos.** A photo of the slip sets the destination. A photo of a sign sets where you are.
-- **One big step at a time,** in Hindi or English, read aloud, with a 3D view of the corridor you should see, door numbers and signs included.
+- **Live guidance, like a car navigation for corridors.** The phone counts your steps and feels your turns. It says "in 10 m turn left", shows the corridor in 3D and a round map that turns with you, and warns you as soon as you face the wrong way. Walk into a wrong corridor, and you get a new way from there. On a laptop, the arrow keys do the walking.
+- **Or one big step at a time,** in Hindi or English, read aloud, with a 3D view of the corridor you should see, door numbers and signs included.
 - **Works without internet** after the first visit: map, search, routes and simple messages run on the phone.
 
 The route is always calculated on the map. The AI only reads what people say or show, and its answer is checked against the real rooms, lifts and stairs, so it cannot invent a place.
@@ -28,7 +29,7 @@ The route is always calculated on the map. The AI only reads what people say or 
 
 ```mermaid
 flowchart LR
-  Phone["Phone: map, search, routes, 3D"] --> Api[Amazon API Gateway]
+  Phone["Phone: map, search, routes, 3D, steps and turns"] --> Api[Amazon API Gateway]
   Api --> Fn[AWS Lambda]
   Fn --> Bedrock["Amazon Bedrock: messages and photos"]
   Fn --> Transcribe["Amazon Transcribe: speech to text"]
@@ -43,6 +44,7 @@ flowchart LR
 | Corridors, lifts, stairs and links made from them | `public/building.js` |
 | Dijkstra with cold, step-free and closed ways | `public/route.js` |
 | Left, right, turn around | `public/directions.js` |
+| Live guidance: position, steps and turns of the phone, voice | `public/tracker.js`, `public/sensors.js`, `public/live*.js`, `public/voice.js` |
 | 3D view (Three.js) | `public/scene*.js` |
 | API | `api/app.js` |
 | AI question and the check of its answer | `api/understand.js` |
@@ -66,18 +68,22 @@ The local version needs no AWS account. Claude reads messages and photos in plac
 ## Deploy to AWS
 
 ```sh
-sam build && sam deploy   # settings are in samconfig.toml
+npm run build && sam build && sam deploy --guided --region ap-south-1   # the first time
+npm run deploy                                                          # after that
 ```
 
-New AWS accounts can have two services closed, so each has a stand-in:
+New AWS accounts start with limits, so the app has a way around each one:
 
 - **Bedrock** can start with a limit of 0 until AWS Support raises it. Store an Anthropic API key as a SecureString named `wayfinder-claude-key` in AWS Systems Manager Parameter Store, and Claude answers whenever Bedrock does not. Without it, the phone finds places by its own search.
+- **Lambda** runs only 10 calls at a time, and CloudFront needs a check by AWS Support first. So `npm run build` packs the app into a few files, and the page tries again when the server is busy.
 - **Transcribe** is not part of the Free plan. `UseTranscribe=false` lets the browser read speech, which may send the audio to the maker of the browser. On a paid plan, set it to `true`.
 
 ## Limits
 
 - The hospital is made up. A real one needs its own floor plan.
-- The app does not track people indoors. You say where you are, open a QR link such as `/?at=reception`, or take a photo of a sign.
+- GPS does not work indoors, so the app has to be told the start: type it, open a QR link such as `/?at=reception`, or take a photo of a sign. From there it counts steps of 0.7 m and corrects itself at every turn. On a long straight corridor it can be some metres off.
+- Phones cannot feel a lift, so you confirm the new floor with one tap. Walking backwards without turning round is not noticed.
+- Steps and turns are worked out on the phone and are never sent anywhere.
 - Anyone can report a way as closed. Real use needs a staff login or several reports before a way is closed for everybody.
 - It gives no medical advice.
 

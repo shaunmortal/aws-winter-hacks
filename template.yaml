@@ -43,7 +43,7 @@ Resources:
         POST /api/ask: &aiLimit { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 10 }
         POST /api/photo: *aiLimit
         POST /api/listen: *aiLimit
-        POST /api/speak: *aiLimit
+        POST /api/speak: { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 20 }
 
   App:
     Type: AWS::Serverless::Function
@@ -60,6 +60,7 @@ Resources:
           MODEL_ID: !Ref ModelId
           CLAUDE_KEY_NAME: !Ref ClaudeKeyName
           USE_TRANSCRIBE: !Ref UseTranscribe
+          SITE_DIR: dist
       Policies:
         - Statement:
             - Effect: Allow

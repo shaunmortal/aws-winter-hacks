@@ -13,8 +13,6 @@ import { createRoute } from './scene-route.js'
 import { createWalk, LIFT_DEPTH, STOREY, walkPoints } from './walk-path.js'
 
 const EYE_HEIGHT = 1.65
-const WALK_SPEED = 6.5
-const LIFT_SPEED = 2.4
 const LOOK_AHEAD = 5
 const STOP_BEFORE_END = 5 // so the sign and the pin at the destination stay in view
 const PREVIEW_STEP_BACK = 4.5
@@ -109,11 +107,10 @@ const labelsFor = (map, { floor, to, nameOf, texts, closed }, here) => {
 
 /**
  * Throws when the browser has no WebGL, so the caller can fall back to the flat map.
- * onNode(node): the walk has reached a place of the path. onPick(id): the name of a room, a lift
- * or stairs was tapped.
+ * onPick(id): the name of a room, a lift or stairs was tapped.
  * covers: page elements that lie over the map.
  */
-export const createScene = (container, map, { onNode, onPick, covers }) => {
+export const createScene = (container, map, { onPick, covers }) => {
   const renderer = createRenderer(container)
   const { scene, building, outdoors, route, cabin } = createWorld(renderer, map)
   const labels = createLabels(container, { onPick, covers })
@@ -129,7 +126,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
 
   // Animation state changes on every frame, so unlike the rest of the app it is updated in place.
   const now = {
-    time: 0, metres: 0, node: 0, fov: FOV.map, fog: FOG.map,
+    time: 0, fov: FOV.map, fog: FOG.map, bearing: 0, isSettled: false,
     away: FLOORS.map(() => 0), open: FLOORS.map(() => 0),
   }
   const heading = new Vector3(0, 0, -1)
@@ -137,6 +134,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
   let points = []
   let walk = null
   let here = null
+  let person = null // { metres, heading } while somebody is guided
   let flight = null
   let preview = null
   let isOnScreen = true
@@ -219,29 +217,28 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
 
   const moveWalk = (seconds) => {
     const lastMetre = Math.max(0, walk.length - STOP_BEFORE_END)
-    const spot = walk.at(now.metres)
-    const ahead = walk.at(now.metres + LOOK_AHEAD)
+    const metres = Math.min(lastMetre, person?.metres ?? 0)
+    const spot = walk.at(metres)
+    const ahead = walk.at(metres + LOOK_AHEAD)
     const wanted = new Vector3(ahead.x - spot.x, (ahead.level - spot.level) * STOREY * 0.35, spot.z - ahead.z)
     const isMovingAhead = Math.hypot(wanted.x, wanted.z) > 0.8
-    if (isMovingAhead || spot.type === 'lift') {
+    if (person?.heading != null) {
+      // The real direction of the phone, the short way round.
+      const turn = ((((person.heading - now.bearing + 180) % 360) + 360) % 360) - 180
+      now.bearing += turn * (1 - Math.exp(-9 * seconds))
+      heading.set(Math.sin(now.bearing * MathUtils.DEG2RAD), 0, -Math.cos(now.bearing * MathUtils.DEG2RAD))
+    } else if (isMovingAhead || spot.type === 'lift') {
       const direction = isMovingAhead ? wanted.normalize() : LIFT_DOOR
       heading.lerp(direction, 1 - Math.exp(-3.2 * seconds)).normalize()
+      now.bearing = Math.atan2(heading.x, -heading.z) * MathUtils.RAD2DEG
     }
     const eye = new Vector3(spot.x, spot.level * STOREY + EYE_HEIGHT, -spot.z)
     // The camera first flies down to the start. Walking begins when it gets there.
-    const isSettled = camera.position.distanceTo(eye) < 3
-    if (isSettled) {
-      now.metres = Math.min(lastMetre, now.metres + seconds * (spot.type === 'lift' ? LIFT_SPEED : WALK_SPEED))
-      if (!calm) eye.y += Math.sin(now.metres * 1.9) * 0.025
-    }
-    camera.position.lerp(eye, 1 - Math.exp(-(isSettled ? 6 : 2.8) * seconds))
+    now.isSettled = camera.position.distanceTo(eye) < 3
+    if (now.isSettled && !calm) eye.y += Math.sin(metres * 1.9) * 0.025
+    camera.position.lerp(eye, 1 - Math.exp(-(now.isSettled ? 6 : 2.8) * seconds))
     camera.lookAt(camera.position.clone().add(heading))
     rideLift(spot)
-    const node = now.metres >= lastMetre ? walk.at(walk.length).node : spot.node
-    if (node !== now.node) {
-      now.node = node
-      onNode(node)
-    }
     return spot
   }
 
@@ -355,7 +352,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
     if (isOutdoors) outdoors.fog.drift(now.time)
     const size = Math.max(1, camera.position.distanceTo(controls.target) / FULL_SIZE_DISTANCE)
     route.place({
-      now: now.time, floor: isWalk ? null : shown.floor, here: isWalk ? null : here, size,
+      now: now.time, floor: isWalk ? null : shown.floor, here: isWalk ? null : here, size, bearing: person?.bearing,
       width: isWalk ? ROUTE_WIDTH.walk : ROUTE_WIDTH.map * size, cut: LOW_WALL / STOREY,
     })
     renderer.render(scene, camera)
@@ -394,11 +391,12 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
     const hasMoved = isNewRoute || next.mode !== before.mode || next.floor !== before.floor
     if (isNewRoute) setRoute(next)
     if (hasMoved || ['node', 'lang', 'from', 'closed'].some((key) => next[key] !== before[key])) {
-      here = pointOf(next)
-      labels.show(labelsFor(map, next, here))
+      if (!person) here = pointOf(next)
+      labels.show(labelsFor(map, next, person ? null : here)) // a moving dot has an arrow, no name
     }
     if (before.mode === 'walk' && next.mode !== 'walk') {
       cabin.visible = false
+      now.isSettled = false
       controls.target.copy(camera.position).addScaledVector(heading, 6)
     }
     controls.enabled = next.mode !== 'walk'
@@ -406,14 +404,16 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
     if ((hasMoved || next.node !== before.node) && next.mode !== 'walk') frameFloor()
   }
 
-  /** Walks the route from the given place in the path. */
-  const walkFrom = (node) => {
-    if (!walk) return
-    flight = null
-    now.metres = walk.metresToNode(node) ?? 0
-    now.node = node
-    const [from, to] = [walk.at(now.metres), walk.at(now.metres + LOOK_AHEAD)]
-    if (Math.hypot(to.x - from.x, to.z - from.z) > 0.8) heading.set(to.x - from.x, 0, from.z - to.z).normalize()
+  /** Where the guided person is: { metres, heading, bearing } along the path, or null when the
+   *  guidance ends. Without a heading the camera looks along the way. */
+  const setPerson = (next) => {
+    const hasChanged = Boolean(next) !== Boolean(person)
+    person = next
+    if (next && walk) here = walk.at(next.metres)
+    if (!hasChanged) return
+    if (!next) here = pointOf(shown)
+    labels.show(labelsFor(map, shown, next ? null : here))
+    flight = shown.mode === 'walk' ? null : flight
   }
 
   controls.addEventListener('start', () => { flight = null })
@@ -430,7 +430,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
   renderer.setAnimationLoop(frame)
 
   return {
-    show, walkFrom, zoom, showAll: () => frameFloor({ isWide: true }),
+    show, setPerson, isSettled: () => now.isSettled, zoom, showAll: () => frameFloor({ isWide: true }),
     drawPreview: (canvas, node) => { preview = { canvas, node } },
   }
 }

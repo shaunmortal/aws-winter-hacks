@@ -5,7 +5,8 @@ import { gzipSync } from 'node:zlib'
 import { BUILDING } from '../public/building.js'
 import { linkKey } from '../public/route.js'
 
-const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url))
+// On AWS the few bundled files of `npm run build`, else the sources.
+const PUBLIC_DIR = fileURLToPath(new URL(`../${process.env.SITE_DIR ?? 'public'}`, import.meta.url))
 const MAX_TEXT_LENGTH = 500
 const MAX_IMAGE_BASE64 = 4_000_000
 const MAX_AUDIO_BASE64 = 1_000_000
@@ -94,7 +95,17 @@ const createRoutes = (aws) => ({
   },
 })
 
+// Files on AWS never change while the function runs, so each one is read and packed only once.
+const readyFiles = new Map()
 const serveFile = async (path, acceptsGzip) => {
+  const key = `${path} ${acceptsGzip}`
+  if (readyFiles.has(key)) return readyFiles.get(key)
+  const response = await loadFile(path, acceptsGzip)
+  if (process.env.SITE_DIR && response.statusCode === 200) readyFiles.set(key, response)
+  return response
+}
+
+const loadFile = async (path, acceptsGzip) => {
   const file = resolve(PUBLIC_DIR, `.${path === '/' ? '/index.html' : path}`)
   const type = CONTENT_TYPES[extname(file)]
   if (!type || !file.startsWith(PUBLIC_DIR + sep)) return fail(404, 'Not found')

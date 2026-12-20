@@ -64,9 +64,10 @@ const createDot = () => {
     return mesh
   }
   const pulse = flat(new RingGeometry(0.75, 1, 40), HERE, 0.5, 24)
+  const arrow = flat(new CircleGeometry(0.85, 3, Math.PI / 2).translate(0, 1.25, 0), HERE, 1, 25)
   const dot = new Group()
-  dot.add(pulse, flat(new CircleGeometry(1, 40), '#ffffff', 1, 25), flat(new CircleGeometry(0.72, 40), HERE, 1, 26))
-  return { dot, pulse }
+  dot.add(pulse, arrow, flat(new CircleGeometry(1, 40), '#ffffff', 1, 25), flat(new CircleGeometry(0.72, 40), HERE, 1, 26))
+  return { dot, pulse, arrow }
 }
 
 const UP = new Vector3(0, 1, 0)
@@ -77,7 +78,7 @@ export const createRoute = () => {
   const group = new Group()
   const time = { value: 0 }
   const pin = createPin()
-  const { dot, pulse } = createDot()
+  const { dot, pulse, arrow } = createDot()
   let pieces = []
   let end = null
 
@@ -138,9 +139,10 @@ export const createRoute = () => {
   /**
    * floor: only this floor is shown, or every floor when null. here: the point of "you are here",
    * cut: how high stairs are drawn on an open floor, as a part of their real height.
-   * size: how big the pin and the dot are on the map.
+   * size: how big the pin and the dot are on the map. bearing: where the person looks, in degrees,
+   * if that is known.
    */
-  const place = ({ now, floor, here, width, cut, size = 1 }) => {
+  const place = ({ now, floor, here, width, cut, size = 1, bearing = null }) => {
     time.value = now
     const heightOf = (level) => FLOOR_OFFSET +
       (floor === null ? level * STOREY : floor * STOREY + (level - floor) * STOREY * cut)
@@ -157,7 +159,9 @@ export const createRoute = () => {
       pin.position.set(end.x, heightOf(end.level) + 0.15 + Math.abs(Math.sin(now * 2.2)) * 0.35, -end.z)
       pin.scale.setScalar(floor === null ? 0.45 : 1.15 * size)
     }
-    dot.visible = floor !== null && here !== null && here.level === floor
+    dot.visible = floor !== null && here !== null && Math.round(here.level) === floor
+    arrow.visible = bearing !== null
+    dot.rotation.y = (-(bearing ?? 0) * Math.PI) / 180
     if (!dot.visible) return
     dot.position.set(here.x, heightOf(here.level) + 0.02, -here.z)
     dot.scale.setScalar(size)

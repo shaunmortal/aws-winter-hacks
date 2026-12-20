@@ -7,18 +7,21 @@ export const minutesFor = (metres) => Math.max(1, Math.ceil(metres / WALKING_MET
 
 const NO_PLAN = { ways: null, path: [], steps: [], avoided: [], extraMetres: 0 }
 
-/** `closed` is a set of ids of lifts, stairs and links. */
-export const makePlan = (building, { from, cameFrom = null, to, warm, stepFree, closed, lang }) => {
+/** `closed` is a set of ids of lifts, stairs and links. `through` is the place that somebody who
+ *  has just left `from` is walking to, so every way goes on from there. */
+export const makePlan = (building, { from, through = null, cameFrom = null, to, warm, stepFree, closed, lang }) => {
   if (!to) return NO_PLAN
+  const start = through ?? from
   const options = { stepFree, closed }
-  const usual = findRoute(building, from, to, { stepFree, warm })
+  const usual = findRoute(building, start, to, { stepFree, warm })
   const avoided = usual ? closuresOn(building, usual.path).filter((id) => closed.has(id)) : []
-  const [warmWay, shortWay] = [true, false].map((isWarm) => findRoute(building, from, to, { ...options, warm: isWarm }))
+  const [warmWay, shortWay] = [true, false].map((isWarm) => findRoute(building, start, to, { ...options, warm: isWarm }))
   if (!shortWay) return { ...NO_PLAN, avoided }
   const chosen = warm ? warmWay : shortWay
+  const path = through ? [from, ...chosen.path] : chosen.path
   return {
-    ways: { warm: warmWay, short: shortWay }, path: chosen.path,
-    steps: directions(building, chosen.path, lang, cameFrom),
+    ways: { warm: warmWay, short: shortWay }, path,
+    steps: directions(building, path, lang, cameFrom),
     avoided, extraMetres: chosen.metres - usual.metres,
   }
 }
@@ -27,6 +30,15 @@ export const makePlan = (building, { from, cameFrom = null, to, warm, stepFree, 
 export const distancesFrom = (building, { from, stepFree, closed }) => {
   const reached = explore(building, from, { stepFree, closed })
   return (id) => Math.round(reached.get(id)?.metres ?? Infinity)
+}
+
+/** Where a way begins for somebody between two places: at the one ahead when the best way turns
+ *  round there, else at the one behind. */
+export const wayFrom = (building, { at, next }, { to, warm, stepFree, closed }) => {
+  const route = findRoute(building, next, to, { warm, stepFree, closed })
+  return route && route.path[1] !== at
+    ? { from: at, through: next, cameFrom: null }
+    : { from: next, through: null, cameFrom: at }
 }
 
 /** Where in the path the walk to the given step begins. */

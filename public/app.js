@@ -1,13 +1,18 @@
 import { BUILDING, closureName } from './building.js'
 import { renderGuide } from './guide.js'
+import { createLive } from './live.js'
+import { commonSayings, renderLive, sayingFor } from './live-view.js'
 import { drawMap } from './map.js'
+import { createMiniMap } from './mini-map.js'
 import { readMessage } from './message.js'
 import { canRecognize, photoToJpeg, startRecognition, startRecording } from './media.js'
 import { $, renderPages, renderStageTools, renderText } from './panels.js'
-import { distancesFrom, makePlan, nodeBeforeStep } from './plan.js'
+import { distancesFrom, makePlan, nodeBeforeStep, wayFrom } from './plan.js'
 import { closuresOn } from './route.js'
 import { namedPlace, searchPlaces } from './search.js'
+import { openSensors } from './sensors.js'
 import { STRINGS } from './strings.js'
+import { createVoice } from './voice.js'
 
 const QUICK_PLACES = ['reception', 'pharmacy', 'lab', 'xray', 'blood-bank', 'eye-opd']
 const EMERGENCY = 'emergency'
@@ -30,6 +35,8 @@ let state = {
   page: placeOrNull(params.get('to')) ? 'guide' : 'home',
   from: startPlace,
   cameFrom: null, // the place before `from`, when a new way begins in the middle of a walk
+  through: null, // the place ahead, for somebody who has just left `from`
+  live: null, // 'real', 'pad' or 'demo' while the person is guided, see live.js
   to: placeOrNull(params.get('to')),
   warm: false,
   stepFree: false,
@@ -78,51 +85,58 @@ const api = async (path, body) => {
   return result.data
 }
 
-/** Where the person is now (where the walk to the current step begins) and where they came from. */
-const whereNow = () => {
+/** Where the person is now and where they came from: while they are guided the spot itself, else
+ *  where the walk to the current step begins. `changes` is what is about to change in the state. */
+const whereNow = (changes = {}) => {
+  const edge = live.edge()
+  if (edge) return wayFrom(BUILDING, edge, { ...state, ...changes })
   const current = plan()
   const node = nodeBeforeStep(current, state.step)
-  if (node < 1 || !current.path[node]) return { from: state.from, cameFrom: state.cameFrom }
-  return { from: current.path[node], cameFrom: current.path[node - 1] }
+  if (node < 1 || !current.path[node]) return { from: state.from, cameFrom: state.cameFrom, through: state.through }
+  return { from: current.path[node], cameFrom: current.path[node - 1], through: null }
 }
 
 // Back to the first step, on the map, on the floor where the way begins.
 const restart = (patch = {}) => ({
   step: 0,
-  mode: state.mode === 'walk' ? '3d' : state.mode,
+  mode: state.mode === 'walk' && !state.live ? '3d' : state.mode,
   floor: placeById.get(patch.from ?? state.from).floor,
   typing: NOT_TYPING,
   cameFrom: null,
+  through: null,
   ...patch,
 })
 
 const actions = {
   goTo: (to, patch = {}) => {
     nextTurn('to')
+    stopLive()
     update(restart({ to, status: '', page: 'guide', warm: false, ...patch }))
     document.querySelector('main').scrollTo({ top: 0 })
     window.scrollTo({ top: 0 })
   },
   setFrom: (from, status = '') => {
     nextTurn('from')
+    stopLive()
     update(restart({ from, status, typing: { ...NOT_TYPING, wish: state.typing.wish } }))
     if (state.page === 'home' && !state.to && !state.typing.wish) $('to').focus()
   },
-  setWarm: (warm) => update(restart({ warm, ...whereNow() })),
+  setWarm: (warm) => update(restart({ warm, ...whereNow({ warm }) })),
   setClosed: (ids, isClosed) => report(ids, isClosed),
   ask: (text) => ask(text),
   showFloor: (floor) => update({ floor }),
   goToStep: (step) => {
     const current = plan()
     update({ step, floor: current.steps[step].floor })
-    if (state.mode === 'walk') view3d.walkFrom(nodeBeforeStep(current, step))
+    if (state.live) live.jumpTo(nodeBeforeStep(current, step))
   },
 }
 
 // When a report changes the way, the guide starts again from where the person is now.
 const applyClosures = (closures, patch = {}) => {
-  const [before, here] = [plan().path.join(), whereNow()]
-  state = { ...state, closures, closed: new Set(closures.map(({ id }) => id)) }
+  const closed = new Set(closures.map(({ id }) => id))
+  const [before, here] = [plan().path.join(), whereNow({ closed })]
+  state = { ...state, closures, closed }
   const isNewWay = state.to !== null && plan().path.join() !== before
   update(isNewWay ? restart({ ...here, typing: state.typing, ...patch }) : patch)
 }
@@ -165,7 +179,7 @@ const applyAnswer = async ({ from, to, stepFree, warm, closed, opened, reply }) 
   const hasChanges = Object.keys(changes).length > 0
   if (!hasChanges && closed.length + opened.length === 0) return update({ status: reply || t().notFound })
   if (hasChanges) {
-    const start = state.page === 'guide' && !from ? whereNow() : { from: state.from }
+    const start = state.page === 'guide' && !from ? whereNow(changes) : { from: state.from }
     const page = to || state.to ? 'guide' : state.page
     update(restart({ ...start, page, status: reply, ...changes }))
   }
@@ -298,19 +312,9 @@ const toggleMic = async () => {
   }
 }
 
-const speak = async (text) => {
-  try {
-    const { mp3 } = await api('speak', { text, lang: state.lang })
-    await new Audio(`data:audio/mpeg;base64,${mp3}`).play()
-  } catch (error) {
-    console.warn('Polly not reachable, using the voice on this phone:', error.message)
-    const speech = new SpeechSynthesisUtterance(text)
-    speech.lang = state.lang === 'hi' ? 'hi-IN' : 'en-IN'
-    speechSynthesis.speak(speech)
-  }
-}
+const voice = createVoice(async (text, lang) => (await api('speak', { text, lang })).mp3)
 
-// The 3D walk has reached a place, so the guide moves on to the step that follows it.
+// The person has reached a place, so the guide moves on to the step that follows it.
 const followWalk = (node) => {
   const { path, steps } = plan()
   const next = steps.findIndex(({ placeId }, i) => i > 0 && path.indexOf(placeId) > node)
@@ -318,11 +322,66 @@ const followWalk = (node) => {
   update({ step, floor: steps[step].floor })
 }
 
-const startWalk = () => {
+const liveNames = () => ({
+  t: t(), goal: nameOf(placeById.get(state.to)),
+  shaftAt: (place) => nameOf(BUILDING.shafts.find((s) => s.id === placeById.get(place).shaft)),
+})
+
+const miniMap = createMiniMap($('mini-map'), BUILDING)
+let sayFirst = ''
+const live = createLive(BUILDING, {
+  isReady: () => state.mode !== 'walk' || view3d.isSettled(),
+  onNode: (node) => followWalk(node),
+  onExit: (edge) => {
+    const way = wayFrom(BUILDING, edge, state)
+    sayFirst = way.through ? `${t().live.newWay} ` : ''
+    update(restart({ ...way, status: way.through ? t().live.newWay : '' }))
+  },
+  onSay: (part, guide) => {
+    voice.say(sayFirst + sayingFor(part, guide, liveNames()), state.lang)
+    sayFirst = ''
+  },
+  onFrame: (view) => {
+    const { spot, metres, heading, bearing, path } = view
+    view3d?.setPerson({ metres, heading, bearing })
+    const floor = Math.round(spot.level)
+    if (floor !== state.floor) update({ floor })
+    miniMap.draw({ floor, path, to: state.to, nameOf, texts: t().labels })
+    miniMap.place({ ...spot, bearing })
+    renderLive(view, liveNames())
+  },
+})
+
+const stopLive = () => {
+  if (!state.live) return
+  live.stop()
+  voice.hush()
+  view3d?.setPerson(null)
+  state = { ...state, live: null, mode: state.mode === 'walk' ? '3d' : state.mode }
+}
+
+const findSensors = async () => {
+  try {
+    return await openSensors((count) => live.steps(count))
+  } catch (error) {
+    console.warn('No sensors:', error.message)
+    return null
+  }
+}
+
+/** Called from a tap, because phones ask for one before they open sensors and sound. */
+const startLive = async (wanted) => {
+  voice.unlock()
+  stopLive()
+  const sensors = wanted === 'real' ? await findSensors() : null
+  const kind = wanted === 'real' && !sensors ? 'pad' : wanted
   const current = plan()
-  if (state.step === current.steps.length - 1) state = { ...state, step: 0 }
-  update({ mode: 'walk' })
-  view3d.walkFrom(nodeBeforeStep(current, state.step))
+  if (current.path.length < 2) return sensors?.close()
+  const step = state.step === current.steps.length - 1 ? 0 : state.step
+  live.start({ kind, sensors, path: current.path, node: nodeBeforeStep(current, step) })
+  update({ step, live: kind, mode: view3d ? 'walk' : state.mode, status: kind === 'pad' ? t().live.padHint : '' })
+  window.scrollTo({ top: 0 })
+  voice.prepare(commonSayings(t()), state.lang)
 }
 
 const shareLink = () => {
@@ -343,7 +402,7 @@ const renderPreview = (path, steps, node) => {
 const renderStage = (current) => {
   const { path, steps } = current
   const isWalk = state.mode === 'walk'
-  document.body.classList.toggle('is-walking', isWalk)
+  document.body.classList.toggle('is-live', state.live !== null)
   document.body.classList.toggle('is-in-cold', isWalk && Boolean(steps[state.step]?.isCold))
   const node = path.length > 1 ? nodeBeforeStep(current, state.step) : 0
   const shared = { floor: state.floor, to: state.to, path, nameOf, texts: t().labels }
@@ -360,6 +419,8 @@ const renderStage = (current) => {
 
 function render() {
   const current = plan()
+  if (state.live && current.path.length < 2) stopLive()
+  if (state.live) live.follow(current.path)
   const metresTo = distancesFrom(BUILDING, state)
   const shared = {
     state, t: t(), nameOf, actions, metresTo, closureName, shafts: BUILDING.shafts,
@@ -389,7 +450,6 @@ const open3d = async () => {
     stage.className = 'stage-3d'
     $('map').append(stage)
     view3d = createScene(stage, BUILDING, {
-      onNode: followWalk,
       onPick: (id) => (shaftIds.has(id) ? update({ page: 'closures', status: '' }) : actions.goTo(id)),
       covers: ['floors', 'modes', 'legend'].map($),
     })
@@ -425,6 +485,7 @@ $('trip').onsubmit = (event) => {
 $('swap').onclick = async () => {
   settleTyping(null)
   await typedFrom
+  stopLive()
   const [{ wish }, to] = [state.typing, state.from]
   if (wish) {
     if (await findTypedFrom(wish)) update(restart({ to }))
@@ -441,14 +502,40 @@ $('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', stat
 $('resume').onclick = () => update({ page: 'guide', status: '', typing: NOT_TYPING })
 $('end').onclick = () => {
   nextTurn('to')
+  stopLive()
   update(restart({ to: null, page: 'home', status: '' }))
 }
-$('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, ...whereNow() }))
+$('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, ...whereNow({ stepFree: target.checked }) }))
 $('previous').onclick = () => actions.goToStep(state.step - 1)
 $('next').onclick = () => actions.goToStep(state.step + 1)
-$('speak').onclick = () => speak($('step-text').textContent)
-$('walk').onclick = startWalk
-$('stop-walk').onclick = () => update({ mode: '3d' })
+$('speak').onclick = () => {
+  voice.unlock()
+  voice.say($('step-text').textContent, state.lang)
+}
+$('go').onclick = () => startLive('real')
+$('walk').onclick = () => startLive('demo')
+$('live-stop').onclick = () => {
+  stopLive()
+  update({ status: '' })
+}
+$('live-go').onclick = () => (live.isFacing() ? live.changeFloor() : live.face())
+$('mini').onclick = () => update({ mode: '3d' })
+document.querySelectorAll('[data-turn]').forEach((button) => {
+  button.onclick = () => live.turn(button.dataset.turn)
+})
+$('pad-walk').onpointerdown = () => live.setWalking(true)
+;['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach((name) =>
+  $('pad-walk').addEventListener(name, () => live.setWalking(false)))
+const isPadKey = ({ key, target }) =>
+  state.live === 'pad' && ['ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(key) && !target.closest?.('input')
+addEventListener('keydown', (event) => {
+  if (!isPadKey(event)) return
+  event.preventDefault()
+  if (event.key === 'ArrowUp') live.setWalking(true)
+  else if (!event.repeat) live.turn(event.key === 'ArrowLeft' ? 'left' : 'right')
+})
+addEventListener('keyup', ({ key }) => { if (key === 'ArrowUp') live.setWalking(false) })
+addEventListener('blur', () => live.setWalking(false))
 $('zoom-in').onclick = () => view3d.zoom(1 / ZOOM_STEP)
 $('zoom-out').onclick = () => view3d.zoom(ZOOM_STEP)
 $('fit').onclick = () => view3d.showAll()

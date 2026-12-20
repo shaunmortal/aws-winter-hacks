@@ -27,8 +27,14 @@ export const renderText = ({ state, t, isRecording }) => {
   $('filter').placeholder = t.filter
   $('message').placeholder = t.followUp
   document.querySelectorAll('.mic').forEach((button) => button.setAttribute('aria-pressed', String(isRecording)))
-  ;[['zoom-in', t.zoomIn], ['zoom-out', t.zoomOut], ['fit', t.fit], ['swap', t.swap]].forEach(([id, text]) =>
-    $(id).setAttribute('aria-label', text))
+  ;[
+    ['zoom-in', t.zoomIn], ['zoom-out', t.zoomOut], ['fit', t.fit], ['swap', t.swap], ['mini', t.showMap],
+    ['look-ahead', t.showAhead], ['pad-walk', t.live.walk],
+  ].forEach(([id, text]) => $(id).setAttribute('aria-label', text))
+  document.querySelectorAll('[data-turn]').forEach((button) =>
+    button.setAttribute('aria-label', t.live.actions[button.dataset.turn]))
+  $('go').querySelector('span').textContent = t.live.start
+  $('live-stop').textContent = t.live.stop
 }
 
 const renderHome = ({ state, t, nameOf, from, to, quick, search, metresTo, actions }) => {
@@ -113,9 +119,12 @@ export const renderPages = (view) => {
 
 export const renderStageTools = ({ state, t, has3d, routeFloors, actions }) => {
   const isWalk = state.mode === 'walk'
-  ;['floors', 'legend'].forEach((id) => { $(id).hidden = isWalk })
+  const isLive = state.live !== null
+  ;['floors', 'legend'].forEach((id) => { $(id).hidden = isWalk || isLive })
   $('modes').hidden = isWalk || !has3d
-  $('stop-walk').hidden = !isWalk
+  $('look-ahead').hidden = !isLive
+  $('live').hidden = !isLive
+  $('mini').hidden = !isWalk && has3d
   $('floors').replaceChildren(...t.floors.map((name, floor) => {
     const [first, ...rest] = name.split(' ')
     const button = create('button', { type: 'button', onclick: () => actions.showFloor(floor) },

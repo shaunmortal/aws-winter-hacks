@@ -37,14 +37,18 @@ const TEXT = {
   },
 }
 
+/** `degrees` is how far to turn, to the right when positive. */
+export const nameOfTurn = (degrees) => {
+  if (Math.abs(degrees) < STRAIGHT_LIMIT_DEGREES) return 'straight'
+  if (Math.abs(degrees) > TURN_AROUND_DEGREES) return 'around'
+  return degrees > 0 ? 'right' : 'left'
+}
+
 const turnBetween = (before, after) => {
   if (!before || !after) return 'straight'
   const cross = before.dx * after.dz - before.dz * after.dx
   const dot = before.dx * after.dx + before.dz * after.dz
-  const degrees = (Math.atan2(cross, dot) * 180) / Math.PI
-  if (Math.abs(degrees) < STRAIGHT_LIMIT_DEGREES) return 'straight'
-  if (Math.abs(degrees) > TURN_AROUND_DEGREES) return 'around'
-  return degrees > 0 ? 'left' : 'right'
+  return nameOfTurn((-Math.atan2(cross, dot) * 180) / Math.PI)
 }
 
 const makeLeg = (from, to, { type, shaft }, previous) => {
