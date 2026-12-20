@@ -1,13 +1,15 @@
 // Lambda entry point. The AWS SDK clients come with the Node.js Lambda runtime.
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime'
-import { DynamoDBClient, PutItemCommand, ScanCommand } from '@aws-sdk/client-dynamodb'
+import {
+  DeleteItemCommand, DynamoDBClient, PutItemCommand, ScanCommand,
+} from '@aws-sdk/client-dynamodb'
 import { PollyClient, SynthesizeSpeechCommand } from '@aws-sdk/client-polly'
 import {
   StartStreamTranscriptionCommand,
   TranscribeStreamingClient,
 } from '@aws-sdk/client-transcribe-streaming'
 import { createApp } from './app.js'
-import { buildRequest, readAnswer } from './understand.js'
+import { bedrockRequest, readBedrock } from './understand.js'
 
 const { MODEL_ID, TABLE_NAME } = process.env
 if (!MODEL_ID || !TABLE_NAME) throw new Error('MODEL_ID and TABLE_NAME must be set')
@@ -15,7 +17,7 @@ if (!MODEL_ID || !TABLE_NAME) throw new Error('MODEL_ID and TABLE_NAME must be s
 const LANGUAGE_CODES = { hi: 'hi-IN', en: 'en-IN' }
 const SAMPLE_RATE = 16_000
 const AUDIO_CHUNK_BYTES = 8_000
-const REPORT_LIFETIME_SECONDS = 60 * 60
+const REPORT_LIFETIME_SECONDS = 4 * 60 * 60
 
 const bedrock = new BedrockRuntimeClient()
 const dynamo = new DynamoDBClient()
@@ -31,7 +33,7 @@ async function* audioEvents(pcm) {
 }
 
 const understand = async (question) =>
-  readAnswer(await bedrock.send(new ConverseCommand(buildRequest({ ...question, modelId: MODEL_ID }))))
+  readBedrock(await bedrock.send(new ConverseCommand(bedrockRequest(question, MODEL_ID))), question)
 
 const transcribe = async ({ pcm, lang }) => {
   const response = await transcriber.send(new StartStreamTranscriptionCommand({
@@ -59,16 +61,26 @@ const speak = async ({ text, lang }) => {
   return AudioStream.transformToString('base64')
 }
 
-const saveReport = (link) => dynamo.send(new PutItemCommand({
+const saveReport = (id) => dynamo.send(new PutItemCommand({
   TableName: TABLE_NAME,
-  Item: { link: { S: link }, expiresAt: { N: String(nowSeconds() + REPORT_LIFETIME_SECONDS) } },
+  Item: {
+    id: { S: id },
+    at: { N: String(nowSeconds()) },
+    expiresAt: { N: String(nowSeconds() + REPORT_LIFETIME_SECONDS) },
+  },
 }))
 
+const removeReport = (id) =>
+  dynamo.send(new DeleteItemCommand({ TableName: TABLE_NAME, Key: { id: { S: id } } }))
+
 // DynamoDB can take a while to delete expired items, so old ones are dropped here too.
-// ponytail: scans the table, fine while it holds at most one row per link of one hospital
+// ponytail: scans the table, fine while it holds the few closed ways of one hospital
 const listReports = async () => {
-  const { Items = [] } = await dynamo.send(new ScanCommand({ TableName: TABLE_NAME }))
-  return Items.filter((item) => Number(item.expiresAt.N) > nowSeconds()).map((item) => item.link.S)
+  const { Items = [] } = await dynamo.send(new ScanCommand({ TableName: TABLE_NAME, ConsistentRead: true }))
+  return Items.filter((item) => Number(item.expiresAt.N) > nowSeconds())
+    .map((item) => ({ id: item.id.S, at: Number(item.at.N) * 1000 }))
 }
 
-export const handler = createApp({ understand, transcribe, speak, saveReport, listReports })
+export const handler = createApp({
+  understand, transcribe, speak, saveReport, removeReport, listReports,
+})

@@ -6,7 +6,7 @@ export const STOREY = 4.5
 export const LIFT_DEPTH = 3.8
 export const STAIRS = { near: 3, far: 8, side: 1.1 }
 // The way to this door bends, so the walk goes past a point in front of it.
-const DOOR_APPROACH = { emergency: { x: -30, z: -18 } }
+const DOOR_APPROACH = { 'door-emergency': { x: -30, z: -15 } }
 
 const bendsFor = (type, from, to) => {
   if (type === 'lift') {

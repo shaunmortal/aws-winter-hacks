@@ -1,13 +1,14 @@
 // Builds the hospital from the same floor plan the routes use, so what you see is where you walk.
 import {
-  BoxGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Path, PlaneGeometry, Shape, Vector2,
+  BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
+  Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, PlaneGeometry, Shape, Vector2,
 } from './vendor/three.js'
-import { BLOCKS, CELL, cellsOf, roomOf, spacesOn, wallsOn } from './floor-plan.js'
+import { BLOCKS, FLOORS } from './building.js'
+import { CELL, cellsOf, roomOf, spacesOn, wallsOn } from './floor-plan.js'
 import { createFurniture, createPlants } from './scene-rooms.js'
 import { copies, standing, tiled } from './scene-shapes.js'
 import {
-  ceiling, createRandom, facade, grain, hospitalWall, signBoard, terrazzo, tiles, windowWall, wood,
+  ceiling, createRandom, facade, grain, hospitalWall, numberPlates, signBoard, terrazzo, tiles, windowWall, wood,
 } from './scene-textures.js'
 import { LIFT_DEPTH, STAIRS, STOREY } from './walk-path.js'
 
@@ -20,13 +21,12 @@ const INNER = 0.16
 const OUTER = 0.26
 const STEPS_PER_FLIGHT = 13
 const FLOOR_COLORS = {
-  clinic: '#c3dbef', service: '#d5cdec', emergency: '#f3b9b1', warmth: '#ffd79c', staff: '#dfe4e3',
+  clinic: '#c3dbef', service: '#d5cdec', emergency: '#f3b9b1', warmth: '#ffd79c', room: '#e6eae8',
 }
-const PLANTS = [
-  [[-36.6, 1.7], [36.6, 1.7], [-1.8, -13.6], [1.8, -13.6], [-36.6, 48.3], [36.6, 51.7]],
-  [[-36.6, 1.7], [36.6, 1.7], [-36.6, 48.3], [36.6, 51.7]],
-  [[-36.6, 1.7], [36.6, 1.7]],
-]
+const DOOR_OPENING = { wide: 3, narrow: 1.6 }
+const LONG_BLOCKS = BLOCKS.filter((b) => b.x1 - b.x0 > 20) // all but the galleries
+const PLANTS = LONG_BLOCKS.flatMap(({ x0, x1, z0, z1 }) =>
+  [x0 + 0.9, x1 - 0.9].map((x) => ({ x, z: (z0 + z1) / 2 + 1.7 })))
 
 const createMaterials = () => {
   const plain = (color, more = {}) => new MeshStandardMaterial({ color, roughness: 0.85, ...more })
@@ -74,11 +74,17 @@ const turnOf = ({ alongX, outX, outZ }) => {
 }
 const placed = (wall) => ({ x: wall.x, z: wall.z, turn: turnOf(wall) })
 
-// What is left of a wall next to a 3 m doorway.
+const doorOf = (wall) => wall.spaces.find((s) => s?.door).door
+const openingOf = ({ isWide }) => (isWide ? DOOR_OPENING.wide : DOOR_OPENING.narrow)
+
+// What is left of a wall piece next to the opening of a door.
 const jambOf = (wall) => {
-  const { door } = wall.spaces.find((s) => s?.place)
-  const axis = wall.alongX ? 'x' : 'z'
-  return { ...placed(wall), [axis]: wall[axis] + Math.sign(wall[axis] - door[axis]) * 0.75 }
+  const door = doorOf(wall)
+  const opening = openingOf(door)
+  const width = CELL - opening / 2
+  return {
+    ...placed(wall), x: door.x + Math.sign(wall.x - door.x) * (opening + width) / 2, scale: [width, 1, 1],
+  }
 }
 
 const addWalls = (group, materials, walls, height) => {
@@ -102,42 +108,39 @@ const addWalls = (group, materials, walls, height) => {
 
 const addFloors = (group, materials, spaces, kindOf) => {
   const tile = new PlaneGeometry(CELL, CELL).rotateX(-Math.PI / 2)
-  const centres = spaces.filter((s) => s.type === 'corridor').flatMap(cellsOf)
+  const centres = (found) => found.flatMap(cellsOf)
     .map(({ x, z }) => ({ x: x + CELL / 2, y: 0.01, z: z + CELL / 2 }))
-  group.add(copies(tile, materials.corridor, centres))
-  return new Map(spaces.filter((s) => s.type === 'room').map((s) => {
-    const mesh = new Mesh(tiled(s.x1 - s.x0, s.z1 - s.z0, CELL), materials.rooms[kindOf(s.place)])
-    mesh.position.set((s.x0 + s.x1) / 2, 0.01, -(s.z0 + s.z1) / 2)
-    group.add(mesh)
-    return [s, mesh]
-  }))
+  const rooms = Map.groupBy(spaces.filter((s) => s.type === 'room'), (s) => kindOf(s.place))
+  group.add(
+    copies(tile, materials.corridor, centres(spaces.filter((s) => s.type === 'corridor'))),
+    ...[...rooms].map(([kind, found]) => copies(tile, materials.rooms[kind], centres(found))),
+  )
 }
 
 const corridorSide = ({ spaces, outX, outZ }) =>
   (spaces[0].type === 'corridor' ? [-outX, -outZ] : [outX, outZ])
 
 // Things along corridor walls. Only solid walls between a corridor and something else count.
-const addCorridorDetails = ({ base, detail }, materials, spaces, walls, seed) => {
+const addCorridorDetails = ({ base, detail }, materials, walls, seed) => {
   const random = createRandom(seed)
-  const staffDoors = spaces.filter((s) => s.type === 'room' && !s.place && s.door).map((s) => s.door)
-  const hasDoor = (w) => staffDoors.some((d) => Math.hypot(d.x - w.x, d.z - w.z) < 0.1)
-  const along = walls.filter((w) => w.kind === 'inside' && w.spaces.some((s) => s.type === 'corridor'))
+  const solid = walls.filter((w) => w.kind === 'inside' && w.spaces.some((s) => s.type === 'corridor'))
   const off = (w, distance, y = 0) => {
     const [inX, inZ] = corridorSide(w)
     return { ...placed(w), x: w.x + inX * distance, z: w.z + inZ * distance, y }
   }
-  const doors = along.filter(hasDoor)
-  const solid = along.filter((w) => !hasDoor(w))
-  const benches = solid.filter(() => random() > 0.78)
+  const benches = solid.filter(() => random() > 0.45)
   base.add(
-    copies(standing(1.15, LOW_WALL + 0.02, INNER + 0.1), materials.door, doors.map(placed)),
     copies(standing(1.9, 0.07, 0.46), materials.steel, benches.map((w) => off(w, 0.45, 0.44))),
     copies(standing(1.9, 0.34, 0.05), materials.steel, benches.map((w) => off(w, 0.2, 0.6))),
     copies(standing(0.07, 0.44, 0.4), materials.frame, benches.map((w) => off(w, 0.45))),
   )
+  // Small rooms have a wooden door that stands open into the room.
+  const doors = walls.filter((w) => w.kind === 'doorway' && !doorOf(w).isWide && w.x < doorOf(w).x).map((w) => {
+    const [, inZ] = corridorSide(w)
+    return { x: doorOf(w).x - DOOR_OPENING.narrow / 2, z: w.z - inZ * 0.78 }
+  })
   detail.add(
-    copies(standing(1.15, 2.2, INNER + 0.11), materials.door, doors.map(placed)),
-    copies(standing(1.4, 2.35, INNER + 0.06), materials.frame, doors.map(placed)),
+    copies(standing(0.06, DOOR_HEIGHT - 0.05, 1.5), materials.door, doors),
     copies(new CylinderGeometry(0.025, 0.025, CELL, 8).rotateZ(Math.PI / 2), materials.steel,
       solid.map((w) => off(w, 0.16, 0.95))),
   )
@@ -154,28 +157,55 @@ const addCeiling = ({ detail }, materials, spaces) => {
   )
 }
 
-const addSigns = ({ detail }, places) => {
-  const size = new PlaneGeometry(2.9, 0.81)
-  places.forEach((place) => {
-    const room = roomOf(place.id)
-    if (!room) return
-    const { door } = room
-    const alongX = door.z === room.z0 || door.z === room.z1
-    const map = signBoard(place.hi, place.name, place.kind === 'emergency' ? '#b3261e' : undefined)
-    const material = new MeshStandardMaterial({
-      map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.8,
-    })
-    // Above the doorway, in the corridor, readable from both directions.
-    const x = alongX ? door.x : door.x + (door.x === room.x0 ? -2.5 : 2.5)
-    const z = alongX ? door.z + (door.z === room.z0 ? -2.5 : 2.5) : door.z
-    ;[0, Math.PI].forEach((side) => {
-      const sign = new Mesh(size, material)
-      sign.position.set(x, 2.95, -z)
-      sign.rotation.y = side + (alongX ? Math.PI / 2 : 0)
-      sign.translateZ(0.03)
-      detail.add(sign)
+// Hangs across the corridor, readable from both directions.
+const hangingSign = (name, x, z, background) => {
+  const map = signBoard(name.hi, name.name, background)
+  const material = new MeshStandardMaterial({
+    map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.8,
+  })
+  return [-1, 1].map((side) => {
+    const sign = new Mesh(new PlaneGeometry(2.9, 0.81), material)
+    sign.position.set(x + side * 0.03, 2.95, -z)
+    sign.rotation.y = (side * Math.PI) / 2
+    return sign
+  })
+}
+
+const addSigns = ({ detail }, map, floor) => {
+  const places = map.places.filter((p) => p.floor === floor && roomOf(p.id) && p.kind !== 'room')
+  const middleOf = ({ z0, door }) => door.z + (door.z === z0 ? -CELL : CELL)
+  detail.add(
+    ...places.flatMap((p) =>
+      hangingSign(p, p.x, middleOf(roomOf(p.id)), p.kind === 'emergency' ? '#b3261e' : undefined)),
+    ...map.shafts.flatMap((s) => {
+      const { z0 } = spacesOn(floor).find(({ type, x0, x1, ...space }) =>
+        type === s.type && s.x > x0 && s.x < x1 && space.shaft === s.id)
+      return hangingSign(s, s.x, z0 - CELL, '#3d545a')
+    }),
+  )
+}
+
+// A number plate sticks out of the wall over every door, so it can be read along the corridor.
+const createPlates = (rooms, { areaOf }, material) => {
+  const [half, low, high, reach] = [0.02, 2.56, 2.92, 0.78]
+  const corners = rooms.flatMap(({ place, index }) => {
+    const { door, z0 } = roomOf(place.id)
+    const inward = door.z === z0 ? 1 : -1 // towards the corridor, in world z
+    const wall = -door.z + inward * 0.1
+    const { u0, u1, v0, v1 } = areaOf(index)
+    return [-1, 1].flatMap((side) => {
+      const x = door.x + side * half
+      // The text starts at the wall or at the free end, whichever is left for the reader.
+      const [left, right] = side * inward > 0 ? [wall + inward * reach, wall] : [wall, wall + inward * reach]
+      const at = (z, y, u, v) => ({ position: [x, y, z], uv: [u, v], normal: [side, 0, 0] })
+      const [a, b, c, d] = [at(left, low, u0, v0), at(right, low, u1, v0), at(right, high, u1, v1), at(left, high, u0, v1)]
+      return [a, b, c, a, c, d]
     })
   })
+  const geometry = new BufferGeometry()
+  ;[['position', 3], ['normal', 3], ['uv', 2]].forEach(([name, size]) =>
+    geometry.setAttribute(name, new Float32BufferAttribute(corners.flatMap((corner) => corner[name]), size)))
+  return new Mesh(geometry, material)
 }
 
 const stairSteps = ({ x0, x1, z0 }) => {
@@ -253,43 +283,47 @@ const addSlabs = ({ base, lids }, materials, floor, spaces) => {
   })
   if (floor > 0) return
   lids.add(
-    copies(standing(5.6, 0.25, 25), materials.roof, [{ x: 30, y: CEILING_HEIGHT + 0.06, z: 27.5 }]),
     copies(standing(9, 0.3, 4.4), materials.cream,
-      [{ x: 0, y: 3.5, z: -17.2 }, { x: -30, y: 3.5, z: -17.2 }]),
+      [{ x: 0, y: 3.5, z: -12.2 }, { x: -30, y: 3.5, z: -12.2 }]),
     copies(new CylinderGeometry(0.16, 0.16, 3.5, 14).translate(0, 1.75, 0), materials.cream,
-      [0, -30].flatMap((x) => [-4, 4].map((side) => ({ x: x + side, z: -19 })))),
+      [0, -30].flatMap((x) => [-4, 4].map((side) => ({ x: x + side, z: -14 })))),
   )
 }
 
 const PART_NAMES = ['base', 'full', 'low', 'detail', 'lids']
 
-const createFloor = (map, materials, floor) => {
+const createFloor = (map, materials, plates, floor) => {
   const parts = Object.fromEntries(PART_NAMES.map((name) => [name, new Group()]))
   const spaces = spacesOn(floor)
   const walls = wallsOn(floor)
   const kinds = new Map(map.places.map((p) => [p.id, p.kind]))
-  const above = spacesOn(floor + 1)
-  const isTop = (s) => !above.some((a) => a.type === s.type && a.x0 === s.x0 && a.z0 === s.z0)
   addWalls(parts.full, materials, walls, WALL_HEIGHT)
   addWalls(parts.low, materials, walls, LOW_WALL)
-  addCorridorDetails(parts, materials, spaces, walls, 5 + floor * 31)
+  addCorridorDetails(parts, materials, walls, 5 + floor * 31)
   addCeiling(parts, materials, spaces)
-  addSigns(parts, map.places.filter((p) => p.floor === floor))
-  addShafts(parts, materials, spaces, isTop)
+  addSigns(parts, map, floor)
+  parts.detail.add(createPlates(plates.rooms.filter(({ place }) => place.floor === floor), plates, plates.material))
+  addShafts(parts, materials, spaces, () => floor === FLOORS.at(-1))
   addSlabs(parts, materials, floor, spaces)
-  parts.base.add(
-    createFurniture(spaces.filter((s) => s.type === 'room')),
-    createPlants(PLANTS[floor].map(([x, z]) => ({ x, z }))),
-  )
+  parts.base.add(createFurniture(spaces.filter((s) => s.type === 'room')), createPlants(PLANTS))
   const group = new Group()
   group.add(...Object.values(parts))
   group.traverse((node) => {
     node.castShadow = node.material !== materials.glass
     node.receiveShadow = true
   })
-  const roomFloors = addFloors(parts.base, materials, spaces, (place) => kinds.get(place) ?? 'staff')
+  addFloors(parts.base, materials, spaces, (place) => kinds.get(place) ?? 'room')
   parts.base.children.forEach((mesh) => { mesh.receiveShadow = true })
-  return { group, ...parts, roomFloors }
+  return { group, ...parts }
+}
+
+const createPlateData = (map) => {
+  const rooms = map.places.filter((p) => p.number).map((place, index) => ({ place, index }))
+  const { texture, areaOf } = numberPlates(rooms.map(({ place }) => place.number))
+  const material = new MeshStandardMaterial({
+    map: texture, emissive: '#ffffff', emissiveMap: texture, emissiveIntensity: 0.35, roughness: 0.8,
+  })
+  return { rooms, areaOf, material }
 }
 
 /**
@@ -298,13 +332,19 @@ const createFloor = (map, materials, floor) => {
  */
 export const createBuilding = (map) => {
   const materials = createMaterials()
-  const floors = [0, 1, 2].map((floor) => createFloor(map, materials, floor))
-  const kinds = new Map(map.places.map((p) => [p.id, p.kind]))
-  const highlight = (placeId) => floors.forEach(({ roomFloors }) =>
-    roomFloors.forEach((mesh, { place }) => {
-      const isChosen = place !== null && place === placeId
-      mesh.material = isChosen ? materials.chosen : materials.rooms[kinds.get(place) ?? 'staff']
-    }))
+  const plates = createPlateData(map)
+  const floors = FLOORS.map((floor) => createFloor(map, materials, plates, floor))
+  const chosen = new Mesh(new PlaneGeometry(), materials.chosen)
+  chosen.receiveShadow = true
+  const highlight = (placeId) => {
+    chosen.removeFromParent()
+    const room = roomOf(placeId)
+    if (!room) return
+    chosen.geometry.dispose()
+    chosen.geometry = tiled(room.x1 - room.x0, room.z1 - room.z0, CELL)
+    chosen.position.set((room.x0 + room.x1) / 2, 0.02, -(room.z0 + room.z1) / 2)
+    floors[room.floor].base.add(chosen)
+  }
   return { floors, materials, highlight }
 }
 

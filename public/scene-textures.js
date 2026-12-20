@@ -241,6 +241,30 @@ export const signBoard = (hindi, english, background = '#12505a') => paint(1024,
   fitText(c, english, { x: w / 2, y: h * 0.77, size: 56, weight: 500, maxWidth: w - 90 })
 })
 
+const PLATES = { columns: 16, rows: 32 }
+
+/** Door numbers of the whole hospital in one picture. `areaOf(i)` is the part with number i. */
+export const numberPlates = (numbers) => {
+  const texture = paint(2048, 2048, (c, w, h) => {
+    const [width, height] = [w / PLATES.columns, h / PLATES.rows]
+    fill(c, '#12505a', 0, 0, w, h)
+    c.fillStyle = '#fff'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = `700 44px ${FONT}`
+    numbers.forEach((number, i) => c.fillText(number,
+      ((i % PLATES.columns) + 0.5) * width, (Math.floor(i / PLATES.columns) + 0.53) * height))
+  })
+  const areaOf = (i) => {
+    const [column, row] = [i % PLATES.columns, Math.floor(i / PLATES.columns)]
+    return {
+      u0: column / PLATES.columns, u1: (column + 1) / PLATES.columns,
+      v0: 1 - (row + 1) / PLATES.rows, v1: 1 - row / PLATES.rows,
+    }
+  }
+  return { texture, areaOf }
+}
+
 /** How thick the mist is: black is clear air, white is thick. */
 export const mist = () => paint(512, 512, (c, w, h) => {
   const random = createRandom(31)

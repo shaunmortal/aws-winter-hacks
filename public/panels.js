@@ -1,10 +1,12 @@
-// Draws the menu, the pages and the step-by-step guide from the state of the app.
-const $ = (id) => document.getElementById(id)
-const PAGES = ['home', 'places', 'here', 'warmth', 'guide']
-const WALKING_METRES_PER_MINUTE = 50
-const ICONS = 'icons.svg'
+// Draws the menu, the pages and the map tools from the state of the app. The guide is in guide.js.
+export const $ = (id) => document.getElementById(id)
+const PAGES = ['home', 'places', 'closures', 'warmth', 'guide']
+const MAX_MATCHES = { home: 6, places: 40 }
 
-const create = (tag, props = {}, ...children) => {
+/** "A021, Ground floor" */
+export const roomAt = (place, t) => [place.number, t.floors[place.floor]].filter(Boolean).join(', ')
+
+export const create = (tag, props = {}, ...children) => {
   const element = Object.assign(document.createElement(tag), props)
   element.append(...children)
   return element
@@ -14,111 +16,104 @@ const placeButton = (place, { t, nameOf, note, isChosen = false, onPick }) => {
   const button = create('button', { type: 'button', className: 'place', onclick: () => onPick(place.id) },
     create('i', { className: `dot dot-${place.kind}` }),
     create('span', {}, create('b', { textContent: nameOf(place) }),
-      create('small', { textContent: note ?? t.floors[place.floor] })))
+      create('small', { textContent: note ?? roomAt(place, t) })))
   button.setAttribute('aria-pressed', String(isChosen))
   return button
-}
-
-const placesByFloor = (rooms, options) => options.t.floors.flatMap((name, floor) => [
-  create('h2', { textContent: name }),
-  create('div', { className: 'places' }, ...rooms.filter((p) => p.floor === floor).map((p) =>
-    placeButton(p, { ...options, note: options.t.kinds[p.kind] ?? '', isChosen: p.id === options.chosen }))),
-])
-
-const minutesFor = (metres) => Math.max(1, Math.ceil(metres / WALKING_METRES_PER_MINUTE))
-
-const wayCard = ({ name, route, kind, isChosen, t, onPick }) => {
-  const card = create('button', { type: 'button', className: `way-card way-${kind}`, onclick: onPick },
-    create('b', { textContent: name }),
-    create('strong', { textContent: t.cold(route.outdoorMetres) }),
-    create('small', { textContent: t.distance(route.metres, minutesFor(route.metres)) }))
-  card.setAttribute('aria-pressed', String(isChosen))
-  return card
 }
 
 export const renderText = ({ state, t, isRecording }) => {
   document.documentElement.lang = state.lang
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t] })
-  $('query').placeholder = t.example
-  $('mic-text').textContent = isRecording ? t.micStop : t.mic
-  $('mic').setAttribute('aria-pressed', String(isRecording))
-  ;[['zoom-in', t.zoomIn], ['zoom-out', t.zoomOut], ['fit', t.fit]].forEach(([id, text]) =>
+  $('from').placeholder = t.fromExample
+  $('to').placeholder = t.toExample
+  $('filter').placeholder = t.filter
+  $('message').placeholder = t.followUp
+  document.querySelectorAll('.mic').forEach((button) => button.setAttribute('aria-pressed', String(isRecording)))
+  ;[['zoom-in', t.zoomIn], ['zoom-out', t.zoomOut], ['fit', t.fit], ['swap', t.swap]].forEach(([id, text]) =>
     $(id).setAttribute('aria-label', text))
 }
 
-export const renderPages = ({ state, t, nameOf, rooms, here, quick, warmPlaces, actions }) => {
+const renderHome = ({ state, t, nameOf, from, to, quick, search, actions }) => {
+  const { field, text } = state.typing
+  if (field !== 'from') $('from').value = nameOf(from)
+  if (field !== 'to') $('to').value = to ? nameOf(to) : ''
+  const isSearching = field !== 'filter' && text.trim() !== ''
+  const matches = isSearching ? search(text).slice(0, MAX_MATCHES.home) : []
+  const pick = (id) => (field === 'from' ? actions.setFrom(id) : actions.goTo(id))
+  $('matches').replaceChildren(...(isSearching && matches.length === 0
+    ? [create('p', { className: 'note', textContent: t.noMatch })]
+    : matches.map((p) => placeButton(p, { t, nameOf, onPick: pick }))))
+  $('quick').replaceChildren(...quick.map((p) => placeButton(p, { t, nameOf, onPick: actions.goTo })))
+}
+
+// All rooms, folded up by floor and block. They only change with the language.
+let listedIn = ''
+const renderPlaces = ({ state, t, nameOf, rooms, search, actions }) => {
+  const isFiltering = state.typing.field === 'filter' && state.typing.text.trim() !== ''
+  const options = { t, nameOf, onPick: actions.goTo }
+  if (state.typing.field !== 'filter') $('filter').value = ''
+  $('found').replaceChildren(...(isFiltering ? search(state.typing.text).slice(0, MAX_MATCHES.places).map((p) => placeButton(p, options)) : []))
+  $('all-places').hidden = isFiltering
+  if (listedIn === state.lang) return
+  listedIn = state.lang
+  const groups = Map.groupBy(rooms.filter((p) => p.number), (p) => `${p.block}${p.floor}`)
+  $('all-places').replaceChildren(...[...groups.values()].map((found) => create('details', {},
+    create('summary', { textContent: t.block(found[0].block, t.floors[found[0].floor], found.length) }),
+    create('div', { className: 'places' },
+      ...found.map((p) => placeButton(p, { ...options, note: p.number }))))))
+}
+
+const closureRow = ({ id, name, since, t, actions }) => {
+  const isClosed = since !== undefined
+  return create('div', { className: `closure ${isClosed ? 'is-closed' : ''}` },
+    create('p', {}, create('b', { textContent: name }),
+      create('small', { textContent: isClosed ? t.closedSince(Math.floor((Date.now() - since) / 60_000)) : t.works })),
+    create('button', {
+      type: 'button', textContent: isClosed ? t.markOpen : t.markClosed,
+      onclick: () => actions.setClosed([id], !isClosed),
+    }))
+}
+
+const renderClosures = ({ state, t, nameOf, shafts, closureName, actions }) => {
+  const since = new Map(state.closures.map(({ id, at }) => [id, at]))
+  const row = (id, named) => closureRow({ id, name: nameOf(named), since: since.get(id), t, actions })
+  const ways = state.closures.filter(({ id }) => !shafts.some((s) => s.id === id))
+  const open = shafts.filter((s) => !since.has(s.id))
+  $('closures').replaceChildren(
+    ...shafts.filter((s) => since.has(s.id)).map((s) => row(s.id, s)),
+    ...ways.map(({ id }) => row(id, closureName(id))),
+    ...open.map((s) => row(s.id, s)))
+}
+
+const renderWarmth = ({ t, nameOf, warmPlaces, metresTo, actions }) =>
+  $('warm-places').replaceChildren(...warmPlaces.map((place) =>
+    placeButton(place, { t, nameOf, onPick: actions.goTo, note: t.metresAway(metresTo(place.id)) })))
+
+const PAGE_RENDERERS = { home: renderHome, places: renderPlaces, closures: renderClosures, warmth: renderWarmth }
+
+export const renderPages = (view) => {
+  const { state } = view
   PAGES.forEach((page) => { $(`page-${page}`).hidden = page !== state.page })
   document.querySelectorAll('nav [data-page]').forEach((button) => {
     const isCurrent = button.dataset.page === state.page
     if (isCurrent) button.setAttribute('aria-current', 'page')
     else button.removeAttribute('aria-current')
   })
-  const options = { t, nameOf, onPick: actions.goTo, chosen: state.to }
   $('status').textContent = state.status
-  $('from-name').textContent = nameOf(here)
-  $('quick').replaceChildren(...quick.map((p) => placeButton(p, options)))
-  $('all-places').replaceChildren(...placesByFloor(rooms, options))
-  $('here-places').replaceChildren(
-    ...placesByFloor(rooms, { ...options, onPick: actions.setFrom, chosen: state.from }))
-  $('warm-places').replaceChildren(...warmPlaces.map(({ place, metres }) =>
-    placeButton(place, { ...options, note: t.metresAway(metres) })))
-}
-
-const renderChoice = ({ state, t, ways, actions }) => {
-  const isSame = ways.warm.path.join() === ways.short.path.join()
-  $('choice').replaceChildren(...(isSame
-    ? [wayCard({ name: t.onlyWay, route: ways.warm, kind: 'only', isChosen: true, t, onPick: () => {} })]
-    : [['warm', t.warmWay, true], ['short', t.shortWay, false]].map(([kind, name, isWarm]) => wayCard({
-      name, kind, t, route: ways[kind], isChosen: state.warm === isWarm, onPick: () => actions.setWarm(isWarm),
-    }))))
-  $('choice-title').hidden = isSame
-}
-
-const renderSteps = ({ state, steps, t, actions }) => {
-  const step = steps[state.step]
-  $('step-icon').setAttribute('href', `${ICONS}#${step.icon}`)
-  $('step-text').textContent = step.text
-  $('step-count').textContent = t.stepCount(state.step + 1, steps.length)
-  $('step-card').classList.toggle('is-cold', step.isCold)
-  $('progress').replaceChildren(...steps.map(({ isCold }, i) =>
-    create('i', { className: `${i <= state.step ? 'is-done' : ''} ${isCold ? 'is-cold' : ''}` })))
-  $('steps').replaceChildren(...steps.map(({ text }, i) => {
-    const button = create('button', { type: 'button', textContent: text, onclick: () => actions.goToStep(i) })
-    if (i === state.step) button.setAttribute('aria-current', 'step')
-    return create('li', {}, button)
-  }))
-  $('previous').disabled = state.step === 0
-  $('next').disabled = state.step === steps.length - 1
-  $('blocked').disabled = state.step === steps.length - 1
-}
-
-/** `ways` holds the warm and the short route, or is null when there is no open way. */
-export const renderGuide = ({ state, t, nameOf, to, ways, steps, actions, shareLink }) => {
-  $('resume').hidden = !to || state.page === 'guide'
-  $('page-guide').classList.toggle('has-no-way', !ways)
-  if (!to) return
-  $('resume').textContent = t.resume(nameOf(to))
-  $('to-name').textContent = nameOf(to)
-  $('to-floor').textContent = t.floors[to.floor]
-  $('step-free').checked = state.stepFree
-  $('clear-blocked').hidden = state.myBlocked.length === 0
-  $('share').href = shareLink
-  if (!ways) {
-    $('step-text').textContent = t.noRoute
-    $('step-count').textContent = ''
-    $('step-icon').setAttribute('href', `${ICONS}#blocked`)
-    return
-  }
-  renderSteps({ state, steps, t, actions })
-  renderChoice({ state, t, ways, actions })
+  $('closed-count').hidden = state.closures.length === 0
+  $('closed-count').textContent = state.closures.length
+  PAGE_RENDERERS[state.page]?.(view)
 }
 
 export const renderStageTools = ({ state, t, has3d, routeFloors, actions }) => {
   const isWalk = state.mode === 'walk'
-  ;['floors', 'modes', 'legend'].forEach((id) => { $(id).hidden = !has3d || isWalk })
+  ;['floors', 'legend'].forEach((id) => { $(id).hidden = isWalk })
+  $('modes').hidden = isWalk || !has3d
   $('stop-walk').hidden = !isWalk
   $('floors').replaceChildren(...t.floors.map((name, floor) => {
-    const button = create('button', { type: 'button', textContent: name, onclick: () => actions.showFloor(floor) })
+    const [first, ...rest] = name.split(' ')
+    const button = create('button', { type: 'button', onclick: () => actions.showFloor(floor) },
+      first, create('span', { textContent: rest.join(' ') }))
     button.setAttribute('aria-pressed', String(state.floor === floor))
     button.classList.toggle('is-on-route', routeFloors.has(floor))
     return button

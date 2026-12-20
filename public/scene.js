@@ -3,7 +3,9 @@ import {
   Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, NeutralToneMapping, OrbitControls,
   PerspectiveCamera, PMREMGenerator, RoomEnvironment, Scene, Vector3, WebGLRenderer,
 } from './vendor/three.js'
-import { BLOCKS, CELL, entryOf, roomOf, spacesOn } from './floor-plan.js'
+import { BLOCKS, FLOORS, SLOT } from './building.js'
+import { CELL, roomOf, spacesOn } from './floor-plan.js'
+import { linkKey } from './route.js'
 import { createBuilding, createLiftCabin, LOW_WALL } from './scene-building.js'
 import { createLabels } from './scene-labels.js'
 import { createOutdoors } from './scene-outdoors.js'
@@ -21,7 +23,6 @@ const MAX_PIXEL_RATIO = 2
 const SLOW_FRAME_SECONDS = 1 / 32
 const FRAMES_PER_CHECK = 50
 const SKY = '#dde7ee'
-const FLOORS = [0, 1, 2]
 const LIFT_OFF = 70 // how far upper floors fly up when a lower floor is opened
 
 const CAMERA_FROM = { '2d': new Vector3(0, 1, 0.01), '3d': new Vector3(-0.07, 1, 0.78).normalize() }
@@ -30,12 +31,13 @@ const LIFT_DOOR = new Vector3(0.12, 0, 1).normalize()
 const FOV = { map: 32, walk: 68 }
 const FOG = { map: 0.0012, indoors: 0.004, outdoors: 0.03 }
 const ROUTE_WIDTH = { map: 1.15, walk: 0.5 }
+const FULL_SIZE_DISTANCE = 110 // from further away the route, the pin and the dot grow
 // The part of the picture that tabs and buttons do not cover, from -1 to 1.
 const FREE_AREA = { x: 0.86, top: 0.76, bottom: -0.82 }
 const PADDING = { step: 11, route: 4, floor: 1 }
-const ZOOM_LIMITS = { min: 14, max: 230 }
+const ZOOM_LIMITS = { min: 14, max: 340 }
 const OUTDOOR_LABEL_HEIGHT = { 'main-gate': 6.8, 'rain-basera': 4.6 }
-const LABEL_RANK = { to: 0, here: 1, emergency: 2, clinic: 3, service: 3, warmth: 3, gate: 4, shaft: 5 }
+const LABEL_RANK = { to: 0, here: 1, closed: 2, emergency: 3, shaft: 4, clinic: 5, service: 5, warmth: 5, gate: 6, room: 7 }
 
 const createRenderer = (container) => {
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -56,11 +58,11 @@ const createWorld = (renderer, map) => {
   generator.dispose()
 
   const sun = new DirectionalLight('#fff0d8', 2.5)
-  sun.position.set(-55, 85, 35)
-  sun.target.position.set(0, 0, -15)
+  sun.position.set(-55, 85, 8)
+  sun.target.position.set(0, 0, -42)
   sun.castShadow = true
   sun.shadow.mapSize.set(4096, 4096)
-  Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 75, bottom: -75, near: 10, far: 240 })
+  Object.assign(sun.shadow.camera, { left: -105, right: 105, top: 95, bottom: -95, near: 5, far: 260 })
   sun.shadow.normalBias = 0.06
   scene.add(new HemisphereLight('#eef5fb', '#b5ad98', 1.5), sun, sun.target)
 
@@ -73,31 +75,41 @@ const createWorld = (renderer, map) => {
   return { scene, building, outdoors, route, cabin }
 }
 
-const labelsFor = (map, { floor, to, nameOf, texts }, here, end) => {
+const labelsFor = (map, { floor, to, nameOf, texts, closed }, here) => {
   const base = floor * STOREY
-  const places = map.places.filter((p) => p.floor === floor && p.kind !== 'junction').map((p) => {
+  const placeById = new Map(map.places.map((p) => [p.id, p]))
+  const places = map.places.filter((p) => p.floor === floor && (p.kind !== 'junction' || p.id === to)).map((p) => {
     const room = roomOf(p.id)
     const isEnd = p.id === to
-    const spot = isEnd && end ? end : { x: room ? (room.x0 + room.x1) / 2 : p.x, z: room ? (room.z0 + room.z1) / 2 : p.z }
-    const height = isEnd && end ? 4.4 : OUTDOOR_LABEL_HEIGHT[p.id] ?? LOW_WALL + 0.5
+    const spot = room && !isEnd ? { x: (room.x0 + room.x1) / 2, z: (room.z0 + room.z1) / 2 } : p
+    const isSmall = p.kind === 'room' && !isEnd
     return {
-      id: p.id, text: nameOf(p), kind: isEnd ? 'to' : p.kind, x: spot.x, z: spot.z, y: base + height,
-      rank: isEnd ? LABEL_RANK.to : LABEL_RANK[p.kind],
+      id: p.id, text: isSmall ? p.number : nameOf(p), kind: isEnd ? 'to' : p.kind, x: spot.x, z: spot.z,
+      y: base + (isEnd && room ? 4.4 : OUTDOOR_LABEL_HEIGHT[p.id] ?? LOW_WALL + 0.5),
+      rank: isEnd ? LABEL_RANK.to : LABEL_RANK[p.kind], roomWidth: isSmall ? SLOT : undefined,
     }
   })
-  const shafts = spacesOn(floor).filter((s) => s.type === 'lift' || s.type === 'stairs').map((s) => ({
-    text: texts[s.type], kind: 'shaft', rank: LABEL_RANK.shaft,
-    x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, y: base + LOW_WALL,
-  }))
-  const isHere = here && here.level === floor
-  const you = isHere
+  const closedLabel = (text) => ({ text: texts.closed(text), kind: 'closed', rank: LABEL_RANK.closed })
+  const shafts = map.shafts.map((shaft) => {
+    const { x0, x1, z0, z1 } = spacesOn(floor).find((s) => s.shaft === shaft.id)
+    return {
+      id: shaft.id, x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: base + LOW_WALL,
+      ...(closed.has(shaft.id) ? closedLabel(nameOf(shaft))
+        : { text: nameOf(shaft), kind: 'shaft', rank: LABEL_RANK.shaft }),
+    }
+  })
+  const ways = map.links.filter((l) => !l.shaft && closed.has(linkKey(l.a, l.b)))
+    .map((l) => [placeById.get(l.a), placeById.get(l.b)]).filter(([a]) => a.floor === floor)
+    .map(([a, b]) => ({ ...closedLabel(''), x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: base + 0.3 }))
+  const you = here?.level === floor
     ? [{ text: texts.here, kind: 'here', rank: LABEL_RANK.here, x: here.x, z: here.z, y: base + 1.3 }] : []
-  return [...places, ...shafts, ...you]
+  return [...places, ...shafts, ...ways, ...you]
 }
 
 /**
  * Throws when the browser has no WebGL, so the caller can fall back to the flat map.
- * onNode(node): the walk has reached a place of the path. onPick(id): a room name was tapped.
+ * onNode(node): the walk has reached a place of the path. onPick(id): the name of a room, a lift
+ * or stairs was tapped.
  * covers: page elements that lie over the map.
  */
 export const createScene = (container, map, { onNode, onPick, covers }) => {
@@ -120,7 +132,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
     away: FLOORS.map(() => 0), open: FLOORS.map(() => 0),
   }
   const heading = new Vector3(0, 0, -1)
-  let shown = { mode: '3d', floor: 0, path: [], to: null, from: null, node: 0, nextNode: 0 }
+  let shown = { mode: '3d', floor: 0, path: [], to: null, from: null, node: 0, nextNode: 0, closed: new Set() }
   let points = []
   let walk = null
   let here = null
@@ -340,9 +352,10 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
     poseBuilding(seconds, spot?.level ?? shown.floor)
     outdoors.fog.group.visible = isOutdoors
     if (isOutdoors) outdoors.fog.drift(now.time)
+    const size = Math.max(1, camera.position.distanceTo(controls.target) / FULL_SIZE_DISTANCE)
     route.place({
-      now: now.time, floor: isWalk ? null : shown.floor, here: isWalk ? null : here,
-      width: isWalk ? ROUTE_WIDTH.walk : ROUTE_WIDTH.map, cut: LOW_WALL / STOREY,
+      now: now.time, floor: isWalk ? null : shown.floor, here: isWalk ? null : here, size,
+      width: isWalk ? ROUTE_WIDTH.walk : ROUTE_WIDTH.map * size, cut: LOW_WALL / STOREY,
     })
     renderer.render(scene, camera)
     labels.place(camera, !isWalk && now.open[shown.floor] > 0.9)
@@ -357,10 +370,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
       route.clear()
       return
     }
-    const last = map.places.find((p) => p.id === to)
-    const entry = entryOf(last)
-    const way = walkPoints(map, path)
-    points = entry ? [...way, { ...entry, level: last.floor, type: 'corridor', node: path.length - 1 }] : way
+    points = walkPoints(map, path)
     walk = createWalk(points)
     route.show(points)
   }
@@ -373,7 +383,7 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
 
   /**
    * Shows the state of the app: { mode: '2d' | '3d' | 'walk', floor, path, from, to, node, nextNode,
-   * lang, nameOf, texts }. The current step goes from `node` to `nextNode` of the path. Only what
+   * lang, nameOf, texts, closed }. `closed` is a set of lift, stairs and link ids. The current step goes from `node` to `nextNode` of the path. Only what
    * changed since the last call is worked on.
    */
   const show = (next) => {
@@ -382,9 +392,9 @@ export const createScene = (container, map, { onNode, onPick, covers }) => {
     const isNewRoute = next.path.join() !== before.path.join() || next.to !== before.to
     const hasMoved = isNewRoute || next.mode !== before.mode || next.floor !== before.floor
     if (isNewRoute) setRoute(next)
-    if (hasMoved || next.node !== before.node || next.lang !== before.lang || next.from !== before.from) {
+    if (hasMoved || ['node', 'lang', 'from', 'closed'].some((key) => next[key] !== before[key])) {
       here = pointOf(next)
-      labels.show(labelsFor(map, next, here, points.length > 1 ? points.at(-1) : null))
+      labels.show(labelsFor(map, next, here))
     }
     if (before.mode === 'walk' && next.mode !== 'walk') {
       cabin.visible = false

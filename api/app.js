@@ -18,7 +18,8 @@ const CONTENT_TYPES = {
 }
 
 const placeById = new Map(BUILDING.places.map((p) => [p.id, p]))
-const realLinks = new Set(BUILDING.links.map((l) => linkKey(l.a, l.b)))
+// Everything that can be closed: lifts, stairs and single stretches of corridor.
+const closable = new Set(BUILDING.links.map((l) => l.shaft ?? linkKey(l.a, l.b)))
 
 class BadRequest extends Error {}
 
@@ -63,6 +64,9 @@ const createRoutes = (aws) => ({
     text: requireText(body.text, 'text'),
     lang: language(body),
     from: placeById.get(body.from),
+    to: placeById.get(body.to),
+    onRoute: Array.isArray(body.onRoute) ? body.onRoute.filter((id) => closable.has(id)) : [],
+    closed: (await aws.listReports()).map(({ id }) => id),
   }),
   'POST /api/photo': async (body) => aws.understand({
     task: body.task === 'sign' ? 'sign' : 'slip',
@@ -78,13 +82,13 @@ const createRoutes = (aws) => ({
   'POST /api/speak': async (body) => ({
     mp3: await aws.speak({ text: requireText(body.text, 'text'), lang: language(body) }),
   }),
-  'GET /api/reports': async () => ({ blocked: await aws.listReports() }),
+  'GET /api/reports': async () => ({ closed: await aws.listReports() }),
   // ponytail: anyone can report and reports expire by themselves, add staff login for real use
-  'POST /api/reports': async ({ a, b }) => {
-    const link = linkKey(String(a), String(b))
-    if (!realLinks.has(link)) throw new BadRequest('No such way on the map')
-    await aws.saveReport(link)
-    return { link }
+  'POST /api/reports': async ({ id, isClosed }) => {
+    if (!closable.has(id)) throw new BadRequest('No such lift, stairs or way on the map')
+    if (typeof isClosed !== 'boolean') throw new BadRequest('isClosed must be true or false')
+    await (isClosed ? aws.saveReport(id) : aws.removeReport(id))
+    return { closed: await aws.listReports() }
   },
 })
 

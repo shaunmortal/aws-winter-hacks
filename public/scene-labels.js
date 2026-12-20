@@ -1,5 +1,5 @@
 // Names on the map. They are ordinary page elements, so they stay sharp at every zoom, and a tap
-// on a room opens the way to it.
+// on a room opens the way to it. `roomWidth` in metres keeps a name off until its room is that big.
 import { Vector3 } from './vendor/three.js'
 
 const GAP = 4 // pixels kept free around every name
@@ -48,15 +48,17 @@ export const createLabels = (container, { onPick, covers }) => {
         left: left - frame.left, top: top - frame.top, right: right - frame.left, bottom: bottom - frame.top,
       }
     })
-    labels.forEach(({ element, x, y, z, width, height }) => {
-      point.set(x, y, -z).project(camera)
+    const pixelsAtOneMetre = clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    labels.forEach(({ element, x, y, z, width, height, roomWidth = Infinity }) => {
+      const isRoomBigEnough = (roomWidth * pixelsAtOneMetre) / camera.position.distanceTo(point.set(x, y, -z)) > width
+      point.project(camera)
       const middle = ((point.x + 1) / 2) * clientWidth
       const isOnScreen = middle > 0 && middle < clientWidth && point.z < 1
       // Near the edge a name slides in, so it can still be read.
       const left = Math.max(GAP, Math.min(clientWidth - width - GAP, middle - width / 2))
       const top = ((1 - point.y) / 2) * clientHeight - height
       const box = { left, top, right: left + width, bottom: top + height }
-      const isFree = isOnScreen && !taken.some((other) => overlaps(box, other))
+      const isFree = isOnScreen && isRoomBigEnough && !taken.some((other) => overlaps(box, other))
       if (isFree) taken.push(box)
       element.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`
       element.classList.toggle('is-off', !isFree)

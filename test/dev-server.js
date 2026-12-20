@@ -1,16 +1,30 @@
-// Local preview without AWS: npm run dev. AWS calls fail on purpose, which shows offline mode.
+// Local version without AWS: npm run dev. Claude answers with the key from .env, reports are kept
+// in memory. Voice needs AWS and falls back to what the phone can do.
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { parseEnv } from 'node:util'
 import { createApp } from '../api/app.js'
+import { askClaude } from '../api/claude.js'
 
 const PORT = 4173
-const noAws = async () => { throw new Error('AWS is not connected in the local preview') }
+const ENV_FILE = new URL('../.env', import.meta.url)
+const reports = new Map()
+const noAws = async () => { throw new Error('AWS is not connected in the local version') }
+
+// Read for every question, so a new key works without a restart.
+const understand = async (question) => {
+  const { ANTHROPIC_API_KEY: key } = parseEnv(await readFile(ENV_FILE, 'utf8'))
+  if (!key) throw new Error('ANTHROPIC_API_KEY is empty in .env')
+  return askClaude(question, key)
+}
 
 const handle = createApp({
-  understand: noAws,
+  understand,
   transcribe: noAws,
   speak: noAws,
-  saveReport: noAws,
-  listReports: async () => [],
+  saveReport: async (id) => { reports.set(id, Date.now()) },
+  removeReport: async (id) => { reports.delete(id) },
+  listReports: async () => [...reports].map(([id, at]) => ({ id, at })),
 })
 
 createServer(async (request, response) => {

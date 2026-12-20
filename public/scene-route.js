@@ -138,8 +138,9 @@ export const createRoute = () => {
   /**
    * floor: only this floor is shown, or every floor when null. here: the point of "you are here",
    * cut: how high stairs are drawn on an open floor, as a part of their real height.
+   * size: how big the pin and the dot are on the map.
    */
-  const place = ({ now, floor, here, width, cut }) => {
+  const place = ({ now, floor, here, width, cut, size = 1 }) => {
     time.value = now
     const heightOf = (level) => FLOOR_OFFSET +
       (floor === null ? level * STOREY : floor * STOREY + (level - floor) * STOREY * cut)
@@ -154,11 +155,12 @@ export const createRoute = () => {
     if (end) {
       pin.visible = floor === null || end.level === floor
       pin.position.set(end.x, heightOf(end.level) + 0.15 + Math.abs(Math.sin(now * 2.2)) * 0.35, -end.z)
-      pin.scale.setScalar(floor === null ? 0.45 : 1.15)
+      pin.scale.setScalar(floor === null ? 0.45 : 1.15 * size)
     }
     dot.visible = floor !== null && here !== null && here.level === floor
     if (!dot.visible) return
     dot.position.set(here.x, heightOf(here.level) + 0.02, -here.z)
+    dot.scale.setScalar(size)
     const age = (now * 0.6) % 1
     pulse.scale.setScalar(1 + age * 1.5)
     pulse.material.opacity = 0.6 * (1 - age)

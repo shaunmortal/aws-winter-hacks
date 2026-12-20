@@ -2,14 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
 import { createApp } from '../api/app.js'
-import { buildRequest, readAnswer } from '../api/understand.js'
+import { claudeRequest, readClaude } from '../api/claude.js'
+import { bedrockRequest, checkAnswer, readBedrock, SYSTEM_PROMPT } from '../api/understand.js'
 
 const fakeAws = (overrides = {}) => ({
-  understand: async () => ({ placeId: 'blood-bank', reply: 'ok' }),
+  understand: async () => ({ to: 'blood-bank', reply: 'ok' }),
   transcribe: async () => 'खून चाहिए',
   speak: async () => 'bXAz',
   saveReport: async () => {},
-  listReports: async () => ['a-hall|b-hall'],
+  removeReport: async () => {},
+  listReports: async () => [{ id: 'lift-a1', at: 1 }],
   ...overrides,
 })
 
@@ -23,26 +25,59 @@ const call = async (method, path, body, aws = fakeAws()) => {
   return { status: response.statusCode, body: isJson ? JSON.parse(response.body) : response.body }
 }
 
-const modelAnswer = (input) =>
-  ({ output: { message: { content: [{ toolUse: { name: 'show_route', input } }] } } })
+const ANSWER = { from: '', to: '', stairs: 'keep', closed: [], opened: [], reply: 'x' }
 
 test('ask returns the place the model picked', async () => {
   const { status, body } = await call('POST', '/api/ask', { text: 'khoon chahiye', lang: 'hi' })
   assert.equal(status, 200)
-  assert.equal(body.data.placeId, 'blood-bank')
+  assert.equal(body.data.to, 'blood-bank')
 })
 
-test('a place the model invented never reaches the visitor', () => {
-  assert.equal(readAnswer(modelAnswer({ placeId: 'room-999', reply: 'x' })).placeId, null)
-  assert.equal(readAnswer(modelAnswer({ placeId: 'unknown', reply: 'x' })).placeId, null)
-  assert.equal(readAnswer(modelAnswer({ placeId: 'g07', reply: 'x' })).placeId, 'g07')
+test('the model gets the trip and only real things that can be closed', async () => {
+  const seen = []
+  const aws = fakeAws({ understand: async (question) => { seen.push(question) } })
+  const body = { text: 'lift band hai', lang: 'hi', from: 'reception', to: 'icu', onRoute: ['lift-a1', 'x'] }
+  await call('POST', '/api/ask', body, aws)
+  const [{ from, to, onRoute, closed }] = seen
+  assert.deepEqual([from.id, to.id, onRoute, closed], ['reception', 'icu', ['lift-a1'], ['lift-a1']])
 })
 
-test('the model is offered real rooms only, never corridor junctions', () => {
-  const request = buildRequest({ task: 'ask', text: 'x', lang: 'hi', modelId: 'm' })
-  const { placeId } = request.toolConfig.tools[0].toolSpec.inputSchema.json.properties
-  assert.ok(placeId.enum.includes('g07'))
-  assert.ok(!placeId.enum.includes('a-hall'))
+test('places and lifts the model invented never reach the visitor', () => {
+  const answer = checkAnswer({ ...ANSWER, from: 'a0:5', to: 'room-999', closed: ['lift-z9'] })
+  assert.deepEqual([answer.from, answer.to, answer.closed], [null, null, []])
+  assert.equal(checkAnswer({ ...ANSWER, to: 'b105' }).to, 'b105')
+  assert.equal(checkAnswer(undefined).to, null)
+})
+
+test('"the way ahead" becomes the next stretch of the route, or nothing without a route', () => {
+  const answer = { ...ANSWER, closed: ['ahead'] }
+  assert.deepEqual(checkAnswer(answer, { onRoute: ['a0:-5|reception', 'lift-a1'] }).closed, ['a0:-5|reception'])
+  assert.deepEqual(checkAnswer(answer).closed, [])
+})
+
+test('the model knows rooms, lifts and stairs, but no corridor points', () => {
+  assert.match(SYSTEM_PROMPT, /^reception: Reception \(A021/m)
+  assert.match(SYSTEM_PROMPT, /lift-b2 \(Lift B2\)/)
+  assert.ok(!SYSTEM_PROMPT.includes('a0:5'))
+})
+
+test('Bedrock and Claude get the same question and give the same answer', () => {
+  const question = { task: 'ask', text: 'lift band hai', lang: 'hi', onRoute: ['lift-a1'] }
+  const input = { ...ANSWER, closed: ['lift-a1'], stairs: 'avoid' }
+  const [fromBedrock] = bedrockRequest(question, 'm').messages[0].content
+  const [fromClaude] = claudeRequest(question).messages[0].content
+  assert.equal(fromBedrock.text, fromClaude.text)
+  const bedrock = readBedrock({ output: { message: { content: [{ toolUse: { input } }] } } }, question)
+  const claude = readClaude({
+    stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(input) }],
+  }, question)
+  assert.deepEqual(bedrock, claude)
+  assert.deepEqual([claude.closed, claude.stepFree], [['lift-a1'], true])
+})
+
+test('an answer that Claude refused or did not finish is an error', () => {
+  assert.throws(() => readClaude({ stop_reason: 'refusal', content: [] }, {}), /refusal/)
+  assert.throws(() => readClaude({ stop_reason: 'max_tokens', content: [] }, {}), /max_tokens/)
 })
 
 test('rejects broken, empty and oversized input', async () => {
@@ -52,17 +87,29 @@ test('rejects broken, empty and oversized input', async () => {
   assert.equal((await call('POST', '/api/photo', { image: 'not base64!', task: 'slip' })).status, 400)
 })
 
-test('only real links can be reported as blocked', async () => {
-  const saved = []
-  const aws = fakeAws({ saveReport: async (link) => { saved.push(link) } })
-  assert.equal((await call('POST', '/api/reports', { a: 'b-hall', b: 'a-hall' }, aws)).status, 200)
-  assert.equal((await call('POST', '/api/reports', { a: 'a-hall', b: 'icu' }, aws)).status, 400)
-  assert.deepEqual(saved, ['a-hall|b-hall'])
+test('a lift, stairs or a corridor can be reported closed and open again', async () => {
+  const calls = []
+  const aws = fakeAws({
+    saveReport: async (id) => { calls.push(`closed ${id}`) },
+    removeReport: async (id) => { calls.push(`open ${id}`) },
+  })
+  const report = async (id, isClosed) => (await call('POST', '/api/reports', { id, isClosed }, aws)).status
+  assert.equal(await report('lift-a1', true), 200)
+  assert.equal(await report('a0:-5|reception', true), 200)
+  assert.equal(await report('lift-a1', false), 200)
+  assert.equal(await report('a0:5|icu', true), 400)
+  assert.equal(await report('lift-a1', 'yes'), 400)
+  assert.deepEqual(calls, ['closed lift-a1', 'closed a0:-5|reception', 'open lift-a1'])
+})
+
+test('everybody gets the list of what is closed', async () => {
+  const { body } = await call('GET', '/api/reports')
+  assert.deepEqual(body.data.closed, [{ id: 'lift-a1', at: 1 }])
 })
 
 test('an AWS failure gives a plain error without internal details', async () => {
   const aws = fakeAws({ understand: async () => { throw new Error('secret arn:aws:iam') } })
-  const { status, body } = await call('POST', '/api/ask', { text: 'G07' }, aws)
+  const { status, body } = await call('POST', '/api/ask', { text: 'A021' }, aws)
   assert.equal(status, 502)
   assert.ok(!JSON.stringify(body).includes('arn:aws'))
 })

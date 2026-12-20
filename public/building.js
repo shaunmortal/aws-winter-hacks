@@ -1,124 +1,205 @@
-// A made-up hospital for the demo. x and z are metres, floor 0 is the ground floor.
-// Block A (z = 0) and Block B (z = 50) are joined by an open courtyard (short, cold)
-// and by a covered corridor on the east side (longer, warm).
+// Works out the whole hospital from rooms.js: rooms, corridors, lifts and stairs (SPACES) and the
+// places and links the routes run on (BUILDING). x and z are metres, floor 0 is the ground floor.
+//
+// Block A, B and C stand behind each other. Two open courtyards (short, cold) and a covered
+// gallery on the east side (longer, warm, also on the first floor) join them.
+import { DEPARTMENTS, OUTSIDE, TOILET } from './rooms.js'
+import { linkKey } from './route.js'
 
-const junction = (id, floor, x, z) =>
-  ({ id, name: 'this spot', hi: 'इस जगह', floor, x, z, kind: 'junction', aliases: [] })
+export const FLOORS = [0, 1, 2, 3]
+export const SLOT = 5
+const HALF = SLOT / 2
+const LAST_SLOT = 55
+const ROOM_DEPTH = 7.5
+const DOOR_TO_PLACE = 2.5 // a place is this far inside the door of its room
+const SLOTS = Array.from({ length: (2 * LAST_SLOT) / SLOT + 1 }, (_, i) => i * SLOT - LAST_SLOT)
 
-const place = (id, name, hi, floor, x, z, kind, aliases) =>
-  ({ id, name, hi, floor, x, z, kind, aliases })
+const BLOCK_Z = { A: 0, B: 45, C: 90 }
+const GALLERY_X = 35
+const GALLERY_FLOORS = [0, 1]
+const SHAFT_SPOTS = [['lift', 1, -5], ['stairs', 1, 5], ['lift', 2, 25], ['stairs', 2, -35]]
+
+// Openings from the corridor to the outside: [id, block, side, x, English, Hindi]
+const ENTRANCES = [
+  ['door-main', 'A', 'S', 0, 'the main entrance', 'मुख्य प्रवेश'],
+  ['door-emergency', 'A', 'S', -30, 'the emergency entrance', 'आपातकालीन प्रवेश'],
+  ['door-a-north', 'A', 'N', 0, 'the Block A courtyard door', 'ब्लॉक A का आंगन द्वार'],
+  ['door-b-south', 'B', 'S', 0, 'the Block B front door', 'ब्लॉक B का सामने का द्वार'],
+  ['door-b-north', 'B', 'N', 0, 'the Block B courtyard door', 'ब्लॉक B का आंगन द्वार'],
+  ['door-c-south', 'C', 'S', 0, 'the Block C front door', 'ब्लॉक C का सामने का द्वार'],
+]
+const OUTDOOR_LINKS = [
+  ['main-gate', 'door-main'], ['main-gate', 'door-emergency'], ['main-gate', 'rain-basera'],
+  ['door-a-north', 'door-b-south'], ['door-b-north', 'door-c-south'],
+]
+const GALLERIES = [['A', 'B'], ['B', 'C']]
+
+const signOf = (side) => (side === 'N' ? 1 : -1)
+/** z of a point `depth` metres from the middle of the corridor, on the given side. */
+const zAt = (block, side, depth) => BLOCK_Z[block] + signOf(side) * depth
+const between = (a, b) => [Math.min(a, b), Math.max(a, b)]
+const spaceAt = (type, floor, [x0, x1], [z0, z1], more = {}) => ({ type, floor, x0, x1, z0, z1, ...more })
+const besideCorridor = (block, side) =>
+  between(zAt(block, side, HALF), zAt(block, side, HALF + ROOM_DEPTH))
+
+const blockFloors = Object.keys(BLOCK_Z).flatMap((block) => FLOORS.map((floor) => ({ block, floor })))
+
+export const SHAFTS = Object.keys(BLOCK_Z).flatMap((block) =>
+  SHAFT_SPOTS.map(([type, n, x]) => ({
+    id: `${type}-${block}${n}`.toLowerCase(), type, block, x,
+    name: `${type === 'lift' ? 'Lift' : 'Stairs'} ${block}${n}`,
+    hi: `${type === 'lift' ? 'लिफ्ट' : 'सीढ़ी'} ${block}${n}`,
+  })))
+
+const hasGallery = (block, side, floor) => GALLERY_FLOORS.includes(floor) &&
+  GALLERIES.some(([south, north]) => (side === 'N' ? south : north) === block)
+
+const openingsOn = ({ block, floor }) => [
+  ...(floor === 0 ? ENTRANCES.filter((e) => e[1] === block).map(([, , side, x]) => ({ side, x })) : []),
+  ...['N', 'S'].filter((side) => hasGallery(block, side, floor)).map((side) => ({ side, x: GALLERY_X })),
+]
+
+/** Like A112: block A, first floor. Odd numbers are on the south side of the corridor. */
+const numberOf = ({ block, floor }, side, x) => {
+  const n = 2 * SLOTS.indexOf(x) + (side === 'S' ? 1 : 2)
+  return `${block}${floor}${String(n).padStart(2, '0')}`
+}
+
+const bigRooms = (at) => DEPARTMENTS[at.block][at.floor].big
+  .map(([id, side, x, slots, kind, furniture, name, hi, aliases]) =>
+    ({ id, side, x, slots, kind, furniture, name, hi, aliases }))
+
+const toilets = () => [-LAST_SLOT, LAST_SLOT].map((x) =>
+  ({ side: 'S', x, slots: 1, kind: 'room', ...TOILET }))
+
+// Everything that is not taken by a big room, a lift, stairs or a way through becomes a room.
+const fillerRooms = (at, taken) => {
+  const { name, hi, fill } = DEPARTMENTS[at.block][at.floor]
+  const free = ['S', 'N'].flatMap((side) => SLOTS.filter((x) => !taken.has(`${side}${x}`)).map((x) => ({ side, x })))
+  return free.map((spot, i) => {
+    const unit = fill[i % fill.length]
+    const n = free.slice(0, i + 1).filter((_, j) => fill[j % fill.length] === unit).length
+    return {
+      ...spot, slots: 1, kind: 'room', furniture: unit.furniture, aliases: [],
+      name: `${name} ${unit.name} ${n}`, hi: `${hi} ${unit.hi} ${n}`,
+    }
+  })
+}
+
+const slotsOf = ({ side, x, slots }) => Array.from({ length: slots }, (_, i) => `${side}${x + i * SLOT}`)
+
+const roomsOn = (at) => {
+  const named = [...bigRooms(at), ...toilets()]
+  const taken = new Set([
+    ...named.flatMap(slotsOf),
+    ...openingsOn(at).map(({ side, x }) => `${side}${x}`),
+    ...SHAFT_SPOTS.map(([, , x]) => `N${x}`),
+  ])
+  return [...named, ...fillerRooms(at, taken)].map((room) => {
+    const number = numberOf(at, room.side, room.x)
+    return { id: number.toLowerCase(), ...room, ...at, number }
+  })
+}
+
+const rooms = blockFloors.flatMap(roomsOn)
+
+const junctionId = ({ block, floor }, x) => `${block}${floor}:${x}`.toLowerCase()
+
+// People find a spot in a corridor by the lift or the door number next to it.
+const landmark = (at, x) => {
+  const shaft = SHAFTS.find((s) => s.block === at.block && s.x === x)
+  if (shaft) return { name: shaft.name, hi: shaft.hi }
+  const room = rooms.find((r) => r.block === at.block && r.floor === at.floor && slotsOf(r).some((s) => s.slice(1) === String(x)))
+  if (room) return { name: `room ${room.number}`, hi: `कमरा ${room.number}` }
+  return x === 0
+    ? { name: `the Block ${at.block} main hall`, hi: `ब्लॉक ${at.block} का मुख्य हॉल` }
+    : { name: `the Block ${at.block} covered way`, hi: `ब्लॉक ${at.block} का ढका गलियारा` }
+}
+
+const corner = (at, x, z, id, names) =>
+  ({ id, ...names, floor: at.floor, block: at.block, x, z, kind: 'junction', aliases: [] })
 
 const places = [
-  // Ground floor, outside
-  place('main-gate', 'Main Gate', 'मुख्य द्वार', 0, 0, -30, 'gate', ['gate', 'exit', 'bahar', 'गेट', 'बाहर']),
-  place('rain-basera', 'Rain Basera (Night Shelter)', 'रैन बसेरा', 0, -50, -30, 'warmth',
-    ['rain basera', 'night shelter', 'shelter', 'sone ki jagah', 'raat rukna', 'सोने की जगह', 'रात रुकना']),
-
-  // Ground floor, Block A
-  place('reception', 'Reception', 'पंजीकरण काउंटर', 0, 0, -10, 'service',
-    ['registration', 'parchi', 'enquiry', 'पर्ची', 'रिसेप्शन']),
-  place('emergency', 'Emergency', 'आपातकालीन', 0, -30, -10, 'emergency',
-    ['casualty', 'accident', 'trauma', 'इमरजेंसी', 'एक्सीडेंट']),
-  place('blanket-counter', 'Blanket Counter', 'कंबल काउंटर', 0, -15, 0, 'warmth',
-    ['blanket', 'kambal', 'thand', 'thand lag rahi', 'कंबल', 'कम्बल', 'ठंड']),
-  place('hot-water', 'Hot Water and Tea', 'गरम पानी और चाय', 0, 15, 0, 'warmth',
-    ['hot water', 'garam paani', 'garam pani', 'chai', 'tea', 'गरम पानी', 'चाय']),
-  place('warm-hall', 'Heated Waiting Hall', 'गरम प्रतीक्षालय', 0, -30, 10, 'warmth',
-    ['heater', 'waiting', 'waiting room', 'baithne ki jagah', 'हीटर', 'बैठने की जगह']),
-  place('g05', 'G05 Eye OPD', 'G05 नेत्र ओपीडी', 0, 30, 10, 'clinic', ['eye', 'aankh', 'आंख', 'आँख']),
-  place('g07', 'G07 Orthopaedics OPD', 'G07 हड्डी ओपीडी', 0, 30, 25, 'clinic',
-    ['ortho', 'haddi', 'bone', 'fracture', 'plaster', 'हड्डी', 'प्लास्टर']),
-  junction('a-hall', 0, 0, 0),
-  junction('a-west', 0, -30, 0),
-  junction('a-east', 0, 30, 0),
-  junction('a-lift-0', 0, -5, 0),
-  junction('a-stairs-0', 0, 5, 0),
-
-  // Ground floor, Block B
-  place('pharmacy', 'Pharmacy', 'दवाखाना', 0, 15, 50, 'service',
-    ['medicine', 'medical store', 'dawai', 'dawa', 'दवाई', 'दवा']),
-  place('xray', 'X-Ray and CT', 'एक्स-रे और सीटी', 0, -30, 50, 'clinic',
-    ['x ray', 'xray', 'ct scan', 'scan', 'एक्स रे', 'एक्सरे']),
-  junction('b-hall', 0, 0, 50),
-  junction('b-east', 0, 30, 50),
-  junction('b-lift-0', 0, -5, 50),
-  junction('b-stairs-0', 0, 5, 50),
-
-  // First floor
-  place('icu', 'ICU', 'आईसीयू', 1, 30, 0, 'clinic', ['intensive care', 'आईसीयू']),
-  place('medicine-ward', 'General Medicine Ward', 'सामान्य वार्ड', 1, -30, 0, 'clinic',
-    ['general ward', 'bukhar', 'fever', 'बुखार']),
-  place('blood-bank', 'Blood Bank', 'ब्लड बैंक', 1, 30, 50, 'service',
-    ['blood', 'khoon', 'khoon chahiye', 'खून', 'रक्त']),
-  place('lab', 'Pathology Lab', 'जांच लैब', 1, -30, 50, 'service',
-    ['test', 'report', 'jaanch', 'blood test', 'khoon ki jaanch', 'जांच', 'खून की जांच', 'रिपोर्ट']),
-  junction('a-hall-1', 1, 0, 0),
-  junction('a-lift-1', 1, -5, 0),
-  junction('a-stairs-1', 1, 5, 0),
-  junction('b-hall-1', 1, 0, 50),
-  junction('b-lift-1', 1, -5, 50),
-  junction('b-stairs-1', 1, 5, 50),
-
-  // Second floor
-  place('chest-ward', 'Chest and Breathing Ward', 'छाती और सांस वार्ड', 2, 30, 0, 'clinic',
-    ['chest', 'saans', 'breathing', 'asthma', 'khansi', 'cough', 'सांस', 'खांसी', 'दमा']),
-  place('maternity', 'Maternity Ward', 'प्रसूति वार्ड', 2, -30, 0, 'clinic',
-    ['delivery', 'baby', 'pregnancy', 'डिलीवरी', 'प्रसूति']),
-  junction('a-hall-2', 2, 0, 0),
-  junction('a-lift-2', 2, -5, 0),
-  junction('a-stairs-2', 2, 5, 0),
+  ...OUTSIDE.map(([id, kind, x, z, name, hi, aliases]) => ({ id, name, hi, floor: 0, x, z, kind, aliases })),
+  ...rooms.map(({ id, name, hi, floor, block, number, x, side, kind, aliases }) =>
+    ({ id, name, hi, number, floor, block, x, z: zAt(block, side, HALF + DOOR_TO_PLACE), kind, aliases })),
+  ...blockFloors.flatMap((at) => SLOTS.map((x) =>
+    corner(at, x, BLOCK_Z[at.block], junctionId(at, x), landmark(at, x)))),
+  ...ENTRANCES.map(([id, block, side, x, name, hi]) =>
+    corner({ block, floor: 0 }, x, zAt(block, side, HALF + ROOM_DEPTH), id, { name, hi })),
 ]
-
-const link = (type) => ([a, b]) => ({ a, b, type })
 
 const links = [
-  ...[
-    ['main-gate', 'reception'],
-    ['main-gate', 'emergency'],
-    ['main-gate', 'rain-basera'],
-    ['a-hall', 'b-hall'],
-  ].map(link('outdoor')),
-  ...[
-    ['reception', 'a-hall'],
-    ['a-lift-0', 'blanket-counter'],
-    ['blanket-counter', 'a-west'],
-    ['a-west', 'emergency'],
-    ['a-west', 'warm-hall'],
-    ['a-stairs-0', 'hot-water'],
-    ['hot-water', 'a-east'],
-    ['a-east', 'g05'],
-    ['g05', 'g07'],
-    ['g07', 'b-east'],
-    ['b-east', 'pharmacy'],
-    ['pharmacy', 'b-stairs-0'],
-    ['b-lift-0', 'xray'],
-    ['a-hall', 'a-lift-0'],
-    ['a-hall', 'a-stairs-0'],
-    ['b-hall', 'b-lift-0'],
-    ['b-hall', 'b-stairs-0'],
-    ['a-lift-1', 'a-hall-1'],
-    ['a-stairs-1', 'a-hall-1'],
-    ['a-stairs-1', 'icu'],
-    ['a-lift-1', 'medicine-ward'],
-    ['b-lift-1', 'b-hall-1'],
-    ['b-stairs-1', 'b-hall-1'],
-    ['b-stairs-1', 'blood-bank'],
-    ['b-lift-1', 'lab'],
-    ['a-lift-2', 'a-hall-2'],
-    ['a-stairs-2', 'a-hall-2'],
-    ['a-stairs-2', 'chest-ward'],
-    ['a-lift-2', 'maternity'],
-  ].map(link('corridor')),
-  ...[
-    ['a-stairs-0', 'a-stairs-1'],
-    ['a-stairs-1', 'a-stairs-2'],
-    ['b-stairs-0', 'b-stairs-1'],
-  ].map(link('stairs')),
-  ...[
-    ['a-lift-0', 'a-lift-1'],
-    ['a-lift-1', 'a-lift-2'],
-    ['b-lift-0', 'b-lift-1'],
-  ].map(link('lift')),
+  ...OUTDOOR_LINKS.map(([a, b]) => ({ a, b, type: 'outdoor' })),
+  ...blockFloors.flatMap((at) => SLOTS.slice(1).map((x) =>
+    ({ a: junctionId(at, x - SLOT), b: junctionId(at, x), type: 'corridor' }))),
+  ...rooms.map((room) => ({ a: junctionId(room, room.x), b: room.id, type: 'corridor' })),
+  ...ENTRANCES.map(([id, block, , x]) => ({ a: junctionId({ block, floor: 0 }, x), b: id, type: 'corridor' })),
+  ...GALLERIES.flatMap(([south, north]) => GALLERY_FLOORS.map((floor) => ({
+    a: junctionId({ block: south, floor }, GALLERY_X), b: junctionId({ block: north, floor }, GALLERY_X),
+    type: 'corridor',
+  }))),
+  ...SHAFTS.flatMap(({ id, type, block, x }) => FLOORS.slice(1).map((floor) => ({
+    a: junctionId({ block, floor: floor - 1 }, x), b: junctionId({ block, floor }, x), type, shaft: id,
+  }))),
 ]
 
-export const BUILDING = { places, links }
+export const BUILDING = { places, links, shafts: SHAFTS }
+
+const galleryBlocks = GALLERIES.map(([south, north]) => ({
+  x0: GALLERY_X - HALF, x1: GALLERY_X + HALF,
+  z0: zAt(south, 'N', HALF + ROOM_DEPTH), z1: zAt(north, 'S', HALF + ROOM_DEPTH), floors: GALLERY_FLOORS.length,
+}))
+
+/** Outlines of the buildings. */
+export const BLOCKS = [
+  ...Object.values(BLOCK_Z).map((z) => ({
+    x0: -LAST_SLOT - HALF, x1: LAST_SLOT + HALF, z0: z - HALF - ROOM_DEPTH, z1: z + HALF + ROOM_DEPTH,
+    floors: FLOORS.length,
+  })),
+  ...galleryBlocks,
+]
+
+/** Where people walk in from the open, as the middle of a 5 m wide opening. */
+export const OPENINGS = ENTRANCES.map(([, block, side, x]) => ({ x, z: zAt(block, side, HALF + ROOM_DEPTH) }))
+
+const roomSpace = ({ id, block, floor, side, x, slots, furniture, kind }) =>
+  spaceAt('room', floor, [x - HALF, x + slots * SLOT - HALF], besideCorridor(block, side), {
+    place: id, furniture, door: { x, z: zAt(block, side, HALF), isWide: kind !== 'room' },
+  })
+
+const shaftSpaces = ({ id, type, block, x }) => FLOORS.flatMap((floor) => {
+  const across = [x - HALF, x + HALF]
+  if (type === 'stairs') return [spaceAt('stairs', floor, across, besideCorridor(block, 'N'), { shaft: id })]
+  const [z0, z1] = besideCorridor(block, 'N')
+  return [
+    spaceAt('lift', floor, across, [z0, z0 + SLOT], { shaft: id }),
+    spaceAt('room', floor, across, [z0 + SLOT, z1], { place: null, door: null, furniture: 'none' }),
+  ]
+})
+
+/** Everything with a floor, as rectangles on a 2.5 m grid. */
+export const SPACES = [
+  ...blockFloors.flatMap((at) => [
+    spaceAt('corridor', at.floor, [-LAST_SLOT - HALF, LAST_SLOT + HALF], [BLOCK_Z[at.block] - HALF, BLOCK_Z[at.block] + HALF]),
+    ...openingsOn(at).map(({ side, x }) =>
+      spaceAt('corridor', at.floor, [x - HALF, x + HALF], besideCorridor(at.block, side))),
+  ]),
+  ...galleryBlocks.flatMap(({ x0, x1, z0, z1 }) =>
+    GALLERY_FLOORS.map((floor) => spaceAt('corridor', floor, [x0, x1], [z0, z1], { isGallery: true }))),
+  ...rooms.map(roomSpace),
+  ...SHAFTS.flatMap(shaftSpaces),
+]
+
+/** Name of something that can be closed: a lift, stairs or a link between two places. */
+export const closureName = (id) => {
+  const shaft = SHAFTS.find((s) => s.id === id)
+  if (shaft) return { name: shaft.name, hi: shaft.hi }
+  const link = links.find((l) => linkKey(l.a, l.b) === id)
+  const [a, b] = [link.a, link.b].map((end) => places.find((p) => p.id === end))
+  const isOpenAir = link.type === 'outdoor'
+  return {
+    name: `${isOpenAir ? 'Open way' : 'Corridor'}: ${a.name} – ${b.name}`,
+    hi: `${isOpenAir ? 'खुला रास्ता' : 'गलियारा'}: ${a.hi} – ${b.hi}`,
+  }
+}

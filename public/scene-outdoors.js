@@ -10,18 +10,21 @@ import {
 } from './scene-textures.js'
 import { walkPoints } from './walk-path.js'
 
-const GROUND_SIZE = 420
+const GROUND_SIZE = 640
 const PATH_WIDTH = 5
 const GATE_Z = -34
 const TREES = [
-  [-12, 23], [-23, 31], [-32, 22], [10, 34], [10, 21], [-15, -22], [17, -22], [31, -25], [-45, -10],
-  [46, 10], [47, -14], [-46, 10], [-48, 32], [46, 36], [48, 58], [-47, 56], [-2, 69], [-26, 71], [24, 70],
+  [-12, 17], [-24, 27], [-38, 18], [-49, 27], [13, 26], [23, 17], [47, 22],
+  [-14, 72], [-27, 61], [-40, 71], [-50, 60], [12, 62], [24, 73], [48, 68],
+  [-16, -19], [17, -18], [33, -22], [48, -17], [-63, -8], [-65, 18], [-64, 44], [-66, 70], [-63, 94],
+  [65, -6], [64, 24], [66, 47], [63, 73], [66, 97], [-45, 108], [-18, 110], [12, 108], [40, 111],
 ]
 const FIRES = [[-43, -26.5], [7, -31]]
-const LAMPS = [[-4, 20], [4, 36], [5, -20], [-5, -27], [-24, -25.5], [-40, -27]]
+const LAMPS = [[-4, 17], [4, 28], [-4, 62], [4, 73], [5, -17], [-5, -26], [-24, -24], [-40, -27]]
 const MIST_AREAS = [
-  { x: [-26, 14], z: [17, 39], count: 16 },
-  { x: [-55, 40], z: [-50, -19], count: 16 },
+  { x: [-26, 24], z: [13, 32], count: 14 },
+  { x: [-26, 24], z: [58, 77], count: 14 },
+  { x: [-55, 40], z: [-50, -15], count: 16 },
 ]
 
 const plain = (color, more = {}) => new MeshStandardMaterial({ color, roughness: 0.9, ...more })
@@ -29,7 +32,7 @@ const plain = (color, more = {}) => new MeshStandardMaterial({ color, roughness:
 const createGround = () => {
   const group = new Group()
   const grass = new Mesh(new PlaneGeometry(GROUND_SIZE, GROUND_SIZE).rotateX(-Math.PI / 2),
-    new MeshStandardMaterial({ map: lawn([35, 35]), roughness: 1 }))
+    new MeshStandardMaterial({ map: lawn([53, 53]), roughness: 1 }))
   grass.position.y = -0.14
   const road = new Mesh(tiled(GROUND_SIZE, 9, 8), new MeshStandardMaterial({
     map: grain(17, {

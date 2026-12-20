@@ -28,7 +28,7 @@ const chairRows = ({ U, doorU }, from, to) =>
 
 const FILLERS = {
   beds: ({ U, V, doorU }) => {
-    const spots = range(-U / 2 + 1.5, U / 2 - 1.3, 2.5)
+    const spots = range(-U / 2 + 1.2, U / 2 - 1.2, 2.5)
     const nearDoor = V < 10 ? [] : spots.filter((u) => Math.abs(u - doorU) > 3.2)
     return [
       ...spots.map((u) => ({ kind: 'bed', u, v: V - 1.35 })),
@@ -38,7 +38,7 @@ const FILLERS = {
   counter: (view) => [
     { kind: 'counter', u: 0, v: view.V - 2.6, scale: [view.U - 2.2, 1, 1] },
     { kind: 'cabinet', u: 0, v: view.V - 0.45, scale: [view.U - 1, 1, 1] },
-    ...chairRows(view, 2.9, view.V - 4.8),
+    ...chairRows(view, 2.2, view.V - 4.4),
   ],
   seats: (view) => [
     { kind: 'counter', u: 0, v: view.V - 1.9, scale: [view.U * 0.5, 1, 1] },
@@ -54,6 +54,11 @@ const FILLERS = {
     { kind: 'bed', u: -4.6, v: V - 1.5 },
     { kind: 'cabinet', u: -1, v: V - 0.45, scale: [3, 1, 1] },
   ],
+  toilet: ({ U, V }) => [
+    ...range(-U / 2 + 0.9, U / 2 - 0.9, 1.5).map((u) => ({ kind: 'cabinet', u, v: V - 0.5 })),
+    { kind: 'counter', u: 1.6, v: 2.6, scale: [1.2, 1, 1] },
+  ],
+  none: () => [],
   desks: ({ U, V }) => [
     ...range(-U / 2 + 1.6, U / 2 - 1.2, 3.1).flatMap((u) =>
       range(Math.min(3.4, V - 1.4), V - 1.4, 4).flatMap((v) => [

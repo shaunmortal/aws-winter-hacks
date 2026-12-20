@@ -20,7 +20,7 @@
     <nav>
       <button type="button" data-page="home"><svg class="icon"><use href="icons.svg#search"/></svg><span data-t="navHome"></span></button>
       <button type="button" data-page="places"><svg class="icon"><use href="icons.svg#list"/></svg><span data-t="navPlaces"></span></button>
-      <button type="button" data-page="here"><svg class="icon"><use href="icons.svg#pin"/></svg><span data-t="navHere"></span></button>
+      <button type="button" data-page="closures"><svg class="icon"><use href="icons.svg#lift"/></svg><span data-t="navClosures"></span><i id="closed-count" hidden></i></button>
       <button type="button" data-page="warmth"><svg class="icon"><use href="icons.svg#flame"/></svg><span data-t="navWarmth"></span></button>
       <button type="button" id="emergency"><svg class="icon"><use href="icons.svg#cross"/></svg><span data-t="navEmergency"></span></button>
     </nav>
@@ -51,34 +51,42 @@
 
     <section id="page-home">
       <h1 data-t="where"></h1>
-      <form id="ask">
-        <label class="visually-hidden" for="query" data-t="where"></label>
-        <input id="query" type="text" maxlength="500" autocomplete="off" enterkeyhint="go" required>
-        <button class="primary" type="submit" data-t="go"></button>
+      <form id="trip">
+        <div id="ends">
+          <label><small data-t="from"></small><input id="from" type="text" maxlength="200" autocomplete="off" data-field="from"></label>
+          <label><small data-t="to"></small><input id="to" type="text" maxlength="500" autocomplete="off" enterkeyhint="go" data-field="to"></label>
+          <button id="swap" type="button"><svg class="icon"><use href="icons.svg#swap"/></svg></button>
+        </div>
+        <div id="matches" class="places"></div>
+        <button class="primary" type="submit" data-t="showWay"></button>
       </form>
-      <div class="pair">
-        <button id="mic" type="button" aria-pressed="false"><svg class="icon"><use href="icons.svg#mic"/></svg><span id="mic-text"></span></button>
+      <div class="trio-even">
+        <button type="button" class="mic" aria-pressed="false"><svg class="icon"><use href="icons.svg#mic"/></svg><span data-t="mic"></span></button>
         <label class="button">
           <svg class="icon"><use href="icons.svg#camera"/></svg><span data-t="slip"></span>
           <input class="visually-hidden" type="file" accept="image/*" capture="environment" data-task="slip">
         </label>
+        <label class="button">
+          <svg class="icon"><use href="icons.svg#pin"/></svg><span data-t="sign"></span>
+          <input class="visually-hidden" type="file" accept="image/*" capture="environment" data-task="sign">
+        </label>
       </div>
-      <p class="from"><span><small data-t="from"></small><b id="from-name"></b></span><button type="button" data-page="here" data-t="change"></button></p>
       <h2 data-t="quick"></h2>
       <div id="quick" class="places"></div>
       <p class="note" data-t="demoNote"></p>
     </section>
 
-    <section id="page-places" hidden><h1 data-t="navPlaces"></h1><div id="all-places"></div></section>
+    <section id="page-places" hidden>
+      <h1 data-t="navPlaces"></h1>
+      <input id="filter" type="text" maxlength="200" autocomplete="off" data-field="filter">
+      <div id="found" class="places"></div>
+      <div id="all-places"></div>
+    </section>
 
-    <section id="page-here" hidden>
-      <h1 data-t="navHere"></h1>
-      <label class="button primary">
-        <svg class="icon"><use href="icons.svg#camera"/></svg><span data-t="sign"></span>
-        <input class="visually-hidden" type="file" accept="image/*" capture="environment" data-task="sign">
-      </label>
-      <p class="note" data-t="pickHere"></p>
-      <div id="here-places"></div>
+    <section id="page-closures" hidden>
+      <h1 data-t="closuresTitle"></h1>
+      <p class="note" data-t="closuresNote"></p>
+      <div id="closures"></div>
     </section>
 
     <section id="page-warmth" hidden>
@@ -88,6 +96,12 @@
     </section>
 
     <section id="page-guide" hidden>
+      <div id="trip-line">
+        <p><small id="trip-from"></small><b id="trip-to"></b><small id="trip-place"></small></p>
+        <button type="button" data-page="home" data-t="change"></button>
+        <button id="end" type="button" data-t="end"></button>
+      </div>
+      <div id="detour" hidden></div>
       <div id="step-card"><svg class="icon"><use id="step-icon"/></svg><p><b id="step-text"></b><small id="step-count"></small></p></div>
       <div id="progress" aria-hidden="true"></div>
       <div class="trio">
@@ -100,16 +114,18 @@
         <button type="button" id="walk" class="primary"><svg class="icon"><use href="icons.svg#walk"/></svg><span data-t="walk"></span></button>
       </figure>
 
+      <details id="problem"><summary><svg class="icon"><use href="icons.svg#blocked"/></svg><span data-t="problem"></span></summary><div id="problem-list"></div></details>
+      <form id="follow-up">
+        <label class="visually-hidden" for="message" data-t="followUp"></label>
+        <input id="message" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" required>
+        <button type="button" class="mic" aria-pressed="false"><svg class="icon"><use href="icons.svg#mic"/></svg><span class="visually-hidden" data-t="mic"></span></button>
+        <button class="primary" type="submit" data-t="send"></button>
+      </form>
+
       <h2 id="choice-title" data-t="chooseWay"></h2>
       <div id="choice" role="group" aria-labelledby="choice-title"></div>
       <label class="switch"><input id="step-free" type="checkbox"><span data-t="stepFree"></span></label>
-
-      <div class="destination"><p><small data-t="goingTo"></small><b id="to-name"></b><span id="to-floor"></span></p><button id="end" type="button" data-t="end"></button></div>
-      <div class="pair">
-        <button id="blocked" type="button"><svg class="icon"><use href="icons.svg#blocked"/></svg><span data-t="blocked"></span></button>
-        <a id="share" class="button" target="_blank" rel="noopener"><svg class="icon"><use href="icons.svg#share"/></svg><span data-t="share"></span></a>
-      </div>
-      <button id="clear-blocked" type="button" data-t="clearBlocked" hidden></button>
+      <a id="share" class="button" target="_blank" rel="noopener"><svg class="icon"><use href="icons.svg#share"/></svg><span data-t="share"></span></a>
       <details><summary data-t="allSteps"></summary><ol id="steps"></ol></details>
     </section>
   </main>

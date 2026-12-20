@@ -1,43 +1,48 @@
-import { BUILDING } from './building.js'
-import { directions } from './directions.js'
+import { BUILDING, closureName } from './building.js'
+import { renderGuide } from './guide.js'
 import { drawMap } from './map.js'
 import { photoToJpeg, startRecording } from './media.js'
-import { renderGuide, renderPages, renderStageTools, renderText } from './panels.js'
-import { findRoute, linkKey } from './route.js'
-import { searchPlaces } from './search.js'
+import { $, renderPages, renderStageTools, renderText } from './panels.js'
+import { distancesFrom, makePlan, nodeBeforeStep } from './plan.js'
+import { closuresOn } from './route.js'
+import { isNameOf, readMessage, searchPlaces } from './search.js'
 import { STRINGS } from './strings.js'
 
-const QUICK_PLACES = ['g07', 'g05', 'blood-bank', 'pharmacy', 'xray', 'lab']
+const QUICK_PLACES = ['reception', 'pharmacy', 'lab', 'xray', 'blood-bank', 'eye-opd']
 const EMERGENCY = 'emergency'
-const API_TIMEOUT_MS = 12_000
-const REPORTS_REFRESH_MS = 60_000
+const API_TIMEOUT_MS = 20_000
+const REPORTS_REFRESH_MS = 8_000
 const ZOOM_STEP = 1.35
+const NOT_TYPING = { field: null, text: '' }
 
-const $ = (id) => document.getElementById(id)
 const placeById = new Map(BUILDING.places.map((p) => [p.id, p]))
+const shaftIds = new Set(BUILDING.shafts.map((s) => s.id))
 const rooms = BUILDING.places.filter((p) => p.kind !== 'junction')
-const roomOrNull = (id) => (rooms.some((p) => p.id === id) ? id : null)
+const placeOrNull = (id) => (placeById.has(id) ? id : null)
 
 // A QR code on a wall opens ?at=<place>. A shared route adds &to=<place>.
 const params = new URLSearchParams(location.search)
-const startPlace = roomOrNull(params.get('at')) ?? 'main-gate'
+const startPlace = placeOrNull(params.get('at')) ?? 'main-gate'
 let state = {
   lang: params.get('lang') === 'en' ? 'en' : 'hi',
-  page: roomOrNull(params.get('to')) ? 'guide' : 'home',
+  page: placeOrNull(params.get('to')) ? 'guide' : 'home',
   from: startPlace,
-  to: roomOrNull(params.get('to')),
-  warm: true,
+  to: placeOrNull(params.get('to')),
+  warm: false,
   stepFree: false,
   step: 0,
   mode: '3d',
   floor: placeById.get(startPlace).floor,
   status: '',
-  serverBlocked: [],
-  myBlocked: [],
+  typing: NOT_TYPING,
+  closures: [], // [{ id, at }] of everything that somebody has reported closed
+  closed: new Set(), // the same ids
 }
 let recording = null
 let view3d = null
 let previewShown = ''
+let unsent = [] // reports made without internet
+let reportCount = 0
 
 const t = () => STRINGS[state.lang]
 const nameOf = (place) => (state.lang === 'hi' ? place.hi : place.name)
@@ -45,6 +50,8 @@ const update = (patch) => {
   state = { ...state, ...patch }
   render()
 }
+const plan = () => makePlan(BUILDING, state)
+const search = (text) => searchPlaces(text, rooms, distancesFrom(BUILDING, state))
 
 const api = async (path, body) => {
   const response = await fetch(`/api/${path}`, {
@@ -58,16 +65,10 @@ const api = async (path, body) => {
   return result.data
 }
 
-const routeTo = (to, warm) => findRoute(BUILDING, state.from, to, {
-  warm, stepFree: state.stepFree, blocked: new Set([...state.serverBlocked, ...state.myBlocked]),
-})
-
-/** Both ways to the destination and the steps of the chosen one. `ways` is null if all are blocked. */
-const makePlan = () => {
-  const [warm, short] = state.to ? [routeTo(state.to, true), routeTo(state.to, false)] : []
-  if (!warm) return { ways: null, path: [], steps: [] }
-  const { path } = state.warm ? warm : short
-  return { ways: { warm, short }, path, steps: directions(BUILDING, path, state.lang) }
+/** The place in the path where the person is now: where the walk to the current step begins. */
+const placeNow = () => {
+  const current = plan()
+  return current.path[nodeBeforeStep(current, state.step)] ?? state.from
 }
 
 // Back to the first step, on the map, on the floor where the way begins.
@@ -75,54 +76,126 @@ const restart = (patch = {}) => ({
   step: 0,
   mode: state.mode === 'walk' ? '3d' : state.mode,
   floor: placeById.get(patch.from ?? state.from).floor,
+  typing: NOT_TYPING,
   ...patch,
 })
 
-// Where in the path the walk to the current step begins.
-const nodeBeforeStep = (path, steps) => (state.step === steps.length - 1
-  ? path.length - 1
-  : Math.max(0, path.indexOf(steps[state.step - 1]?.placeId)))
-
 const actions = {
-  // In an emergency the shortest way comes first, cold or not.
-  goTo: (to, status = '') => {
-    update(restart({ to, status, page: 'guide', warm: to !== EMERGENCY }))
+  goTo: (to, patch = {}) => {
+    update(restart({ to, status: '', page: 'guide', warm: false, ...patch }))
     document.querySelector('main').scrollTo({ top: 0 })
     window.scrollTo({ top: 0 })
   },
-  setFrom: (from, status = '') => update(restart({ from, status, page: state.to ? 'guide' : 'home' })),
-  setWarm: (warm) => update(restart({ warm })),
+  setFrom: (from, status = '') => {
+    update(restart({ from, status }))
+    if (state.page === 'home' && !state.to) $('to').focus()
+  },
+  setWarm: (warm) => update(restart({ warm, from: placeNow() })),
+  setClosed: (ids, isClosed) => report(ids, isClosed),
   showFloor: (floor) => update({ floor }),
   goToStep: (step) => {
-    const { path, steps } = makePlan()
-    update({ step, floor: steps[step].floor })
-    if (state.mode === 'walk') view3d.walkFrom(nodeBeforeStep(path, steps))
+    const current = plan()
+    update({ step, floor: current.steps[step].floor })
+    if (state.mode === 'walk') view3d.walkFrom(nodeBeforeStep(current, step))
   },
 }
 
+// When a report changes the way, the guide starts again from where the person is now.
+const applyClosures = (closures, patch = {}) => {
+  const [before, from] = [plan().path.join(), placeNow()]
+  state = { ...state, closures, closed: new Set(closures.map(({ id }) => id)) }
+  const isNewWay = state.to !== null && plan().path.join() !== before
+  update(isNewWay ? restart({ from, ...patch }) : patch)
+}
+
+/** Sends reports that are still on this phone, then gets what everybody has reported. */
+const syncReports = async () => {
+  const [sending, countBefore] = [unsent, reportCount]
+  try {
+    await Promise.all(sending.map((one) => api('reports', one)))
+    unsent = unsent.filter((one) => !sending.includes(one))
+    const { closed } = await api('reports')
+    const isNews = JSON.stringify(closed) !== JSON.stringify(state.closures)
+    if (isNews && countBefore === reportCount) applyClosures(closed)
+  } catch (error) {
+    console.warn('Reports not refreshed:', error.message)
+  }
+}
+
+const report = async (ids, isClosed, reply) => {
+  reportCount += 1
+  unsent = [...unsent, ...ids.map((id) => ({ id, isClosed }))]
+  const others = state.closures.filter(({ id }) => !ids.includes(id))
+  applyClosures(isClosed ? [...others, ...ids.map((id) => ({ id, at: Date.now() }))] : others,
+    { status: reply || (isClosed ? t().reported : t().reopened) })
+  await syncReports()
+  if (unsent.length > 0) update({ status: t().onlyHere })
+}
+
+// The AI or the offline reader says what a message means. The way itself is found on the map.
+const applyAnswer = async ({ from, to, stepFree, closed, opened, reply }) => {
+  const changes = { ...(from && { from }), ...(to && { to }), ...(stepFree !== null && { stepFree }) }
+  const hasChanges = Object.keys(changes).length > 0
+  if (!hasChanges && closed.length + opened.length === 0) return update({ status: reply || t().notFound })
+  if (hasChanges) {
+    const start = state.page === 'guide' ? placeNow() : state.from
+    const page = to || state.to ? 'guide' : state.page
+    update(restart({ from: start, page, status: reply, ...changes }))
+  }
+  if (closed.length > 0) await report(closed, true, reply)
+  if (opened.length > 0) await report(opened, false, reply)
+}
+
+// What can be closed on the rest of the way, next one first.
+const aheadOf = (current) => closuresOn(BUILDING, current.path.slice(nodeBeforeStep(current, state.step)))
+
 const ask = async (text) => {
   update({ status: t().thinking })
+  const onRoute = aheadOf(plan())
+  const question = { text, onRoute, lang: state.lang, from: placeNow(), to: state.to }
+  let answer
   try {
-    const { placeId, reply } = await api('ask', { text, lang: state.lang, from: state.from })
-    if (placeId) actions.goTo(placeId, reply)
-    else update({ status: reply || t().notFound })
+    answer = await api('ask', question)
   } catch (error) {
-    console.warn('Bedrock not reachable, using offline search:', error.message)
-    const [match] = searchPlaces(text, BUILDING.places)
-    if (match) actions.goTo(match.id, t().offline)
-    else update({ status: t().notFound })
+    console.warn('AI not reachable, reading the message on this phone:', error.message)
+    const found = readMessage(text, {
+      places: rooms, shafts: BUILDING.shafts, onRoute, metresTo: distancesFrom(BUILDING, state),
+    })
+    const isFound = found.from || found.to || found.stepFree || found.closed.length + found.opened.length > 0
+    answer = { ...found, reply: isFound ? t().offline : '' }
   }
+  await applyAnswer(answer)
+}
+
+// Text left in a field counts as its best match when the person moves on to the other field.
+const settleTyping = (nextField) => {
+  const { field, text } = state.typing
+  if (!['from', 'to'].includes(field) || field === nextField || !text.trim()) return
+  const [match] = search(text)
+  if (match) update(restart({ [field]: match.id }))
+}
+
+const submitTrip = async () => {
+  const { field, text } = state.typing
+  const isTyped = field !== null && text.trim() !== ''
+  const [match] = isTyped ? search(text) : []
+  if (field === 'to' && isTyped) {
+    return match && isNameOf(text, match) ? actions.goTo(match.id) : ask(text)
+  }
+  if (field === 'from' && isTyped && !match) return update({ status: t().notFound })
+  if (match) update(restart({ from: match.id }))
+  return state.to ? actions.goTo(state.to) : $('to').focus()
 }
 
 const readPhoto = async (file, task) => {
   update({ status: t().reading })
   try {
-    const { placeId, reply } = await api('photo', {
+    const { from, to, reply } = await api('photo', {
       image: await photoToJpeg(file), task, lang: state.lang,
     })
-    if (!placeId) update({ status: reply || t().notFound })
-    else if (task === 'slip') actions.goTo(placeId, reply)
-    else actions.setFrom(placeId, t().youAreAt(nameOf(placeById.get(placeId))))
+    if (task === 'slip' && to) actions.goTo(to, { status: reply })
+    else if (task === 'sign' && from) actions.setFrom(from, t().youAreAt(nameOf(placeById.get(from))))
+    else update({ status: reply || t().notFound })
   } catch (error) {
     console.warn('Photo could not be read:', error.message)
     update({ status: t().failed })
@@ -137,14 +210,18 @@ const toggleMic = async () => {
     console.warn('Microphone:', error.message)
     return update({ status: t().noMic })
   }
-  update({ status: '' })
+  update({ status: t().listening })
   try {
     const audio = await recording.audio
     recording = null
     update({ status: t().thinking })
     const { text } = await api('listen', { audio, lang: state.lang })
     if (!text) return update({ status: t().notFound })
-    $('query').value = text
+    if (state.page === 'guide') $('message').value = text
+    else {
+      $('to').value = text
+      update({ typing: { field: 'to', text } })
+    }
     await ask(text)
   } catch (error) {
     recording = null
@@ -165,54 +242,24 @@ const speak = async (text) => {
   }
 }
 
-// Blocks the stretch right in front of "you are here" and finds a new way from there.
-const reportBlocked = async () => {
-  const { path, steps } = makePlan()
-  const here = nodeBeforeStep(path, steps)
-  const [a, b] = [path[here], path[here + 1]]
-  if (!b) return
-  update(restart({ from: a, status: t().rerouted, myBlocked: [...state.myBlocked, linkKey(a, b)] }))
-  try {
-    await api('reports', { a, b })
-    update({ status: t().reported })
-  } catch (error) {
-    console.warn('Report kept on this phone only:', error.message)
-  }
-}
-
-const refreshReports = async () => {
-  try {
-    const { blocked } = await api('reports')
-    if (blocked.join() === state.serverBlocked.join()) return
-    const before = makePlan().path.join()
-    state = { ...state, serverBlocked: blocked }
-    // Only start over when somebody's report really changes this route.
-    update(makePlan().path.join() === before ? {} : restart())
-  } catch (error) {
-    console.warn('Reports not refreshed:', error.message)
-  }
-}
-
 // The 3D walk has reached a place, so the guide moves on to the step that follows it.
 const followWalk = (node) => {
-  const { path, steps } = makePlan()
+  const { path, steps } = plan()
   const next = steps.findIndex(({ placeId }, i) => i > 0 && path.indexOf(placeId) > node)
   const step = next === -1 ? steps.length - 1 : next
   update({ step, floor: steps[step].floor })
 }
 
 const startWalk = () => {
-  const { path, steps } = makePlan()
-  if (state.step === steps.length - 1) state = { ...state, step: 0 }
+  const current = plan()
+  if (state.step === current.steps.length - 1) state = { ...state, step: 0 }
   update({ mode: 'walk' })
-  view3d.walkFrom(nodeBeforeStep(path, steps))
+  view3d.walkFrom(nodeBeforeStep(current, state.step))
 }
 
 const shareLink = () => {
   const link = new URL(location.pathname, location.origin)
-  link.search = new URLSearchParams({
-    ...(roomOrNull(state.from) && { at: state.from }), to: state.to, lang: state.lang,
-  })
+  link.search = new URLSearchParams({ at: state.from, to: state.to, lang: state.lang })
   return `https://wa.me/?text=${encodeURIComponent(`${nameOf(placeById.get(state.to))}: ${link}`)}`
 }
 
@@ -225,45 +272,44 @@ const renderPreview = (path, steps, node) => {
   view3d.drawPreview($('preview').querySelector('canvas'), node)
 }
 
-const renderStage = ({ path, steps }) => {
+const renderStage = (current) => {
+  const { path, steps } = current
   const isWalk = state.mode === 'walk'
   document.body.classList.toggle('is-walking', isWalk)
   document.body.classList.toggle('is-in-cold', isWalk && Boolean(steps[state.step]?.isCold))
-  const node = path.length > 1 ? nodeBeforeStep(path, steps) : 0
+  const node = path.length > 1 ? nodeBeforeStep(current, state.step) : 0
+  const shared = { floor: state.floor, to: state.to, path, nameOf, texts: t().labels }
   if (view3d) {
     view3d.show({
-      mode: state.mode, floor: state.floor, lang: state.lang, from: state.from, to: state.to,
-      path, node, nextNode: path.indexOf(steps[state.step]?.placeId), nameOf, texts: t().labels,
+      ...shared, mode: state.mode, lang: state.lang, from: state.from, closed: state.closed,
+      node, nextNode: path.indexOf(steps[state.step]?.placeId),
     })
   } else {
-    drawMap($('map'), BUILDING, {
-      path, nameOf, from: state.from, to: state.to,
-      here: steps[state.step]?.placeId ?? state.from, label: t().navHome,
-    })
+    drawMap($('map'), BUILDING, { ...shared, here: path[node] ?? state.from })
   }
   renderPreview(path, steps, node)
 }
 
-const warmPlacesByDistance = () => rooms.filter((p) => p.kind === 'warmth' && p.id !== state.from)
-  .map((place) => ({ place, metres: routeTo(place.id, true)?.metres }))
-  .filter(({ metres }) => metres !== undefined)
-  .sort((a, b) => a.metres - b.metres)
-
 function render() {
-  const plan = makePlan()
-  const shared = { state, t: t(), nameOf, actions }
+  const current = plan()
+  const metresTo = distancesFrom(BUILDING, state)
+  const shared = {
+    state, t: t(), nameOf, actions, metresTo, closureName, shafts: BUILDING.shafts,
+    from: placeById.get(state.from), to: placeById.get(state.to),
+  }
   renderText({ ...shared, isRecording: recording !== null })
   renderPages({
-    ...shared, rooms, here: placeById.get(state.from), quick: QUICK_PLACES.map((id) => placeById.get(id)),
-    warmPlaces: warmPlacesByDistance(),
+    ...shared, rooms, search, quick: QUICK_PLACES.map((id) => placeById.get(id)),
+    warmPlaces: rooms.filter((p) => p.kind === 'warmth' && p.id !== state.from && Number.isFinite(metresTo(p.id)))
+      .sort((a, b) => metresTo(a.id) - metresTo(b.id)),
   })
   renderGuide({
-    ...shared, ...plan, to: placeById.get(state.to), shareLink: state.to ? shareLink() : '',
+    ...shared, ...current, ahead: aheadOf(current), shareLink: state.to ? shareLink() : '',
   })
-  renderStage(plan)
+  renderStage(current)
   renderStageTools({
     ...shared, has3d: view3d !== null,
-    routeFloors: new Set(plan.path.length > 1 ? plan.steps.map((s) => s.floor) : []),
+    routeFloors: new Set(current.path.length > 1 ? current.steps.map((s) => s.floor) : []),
   })
 }
 
@@ -275,7 +321,8 @@ const open3d = async () => {
     stage.className = 'stage-3d'
     $('map').append(stage)
     view3d = createScene(stage, BUILDING, {
-      onNode: followWalk, onPick: (id) => actions.goTo(id),
+      onNode: followWalk,
+      onPick: (id) => (shaftIds.has(id) ? update({ page: 'closures', status: '' }) : actions.goTo(id)),
       covers: ['floors', 'modes', 'legend'].map($),
     })
     $('map').replaceChildren(stage)
@@ -286,16 +333,38 @@ const open3d = async () => {
 }
 
 document.querySelectorAll('[data-page]').forEach((button) => {
-  button.onclick = () => update({ page: button.dataset.page, status: '' })
+  button.onclick = () => update({ page: button.dataset.page, status: '', typing: NOT_TYPING })
 })
 document.querySelectorAll('[data-mode]').forEach((button) => {
   button.onclick = () => update({ mode: button.dataset.mode })
 })
+document.querySelectorAll('[data-field]').forEach((input) => {
+  const { field } = input.dataset
+  input.oninput = () => update({ status: '', typing: { field, text: input.value } })
+  input.onfocus = () => {
+    settleTyping(field)
+    input.select()
+  }
+})
+$('trip').onsubmit = (event) => {
+  event.preventDefault()
+  submitTrip()
+}
+$('swap').onclick = () => {
+  settleTyping(null)
+  if (state.to) update(restart({ from: state.to, to: state.from, status: '' }))
+}
+$('follow-up').onsubmit = (event) => {
+  event.preventDefault()
+  const text = $('message').value
+  $('message').value = ''
+  ask(text)
+}
 $('emergency').onclick = () => actions.goTo(EMERGENCY)
-$('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '' })
-$('resume').onclick = () => update({ page: 'guide', status: '' })
+$('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '', typing: NOT_TYPING })
+$('resume').onclick = () => update({ page: 'guide', status: '', typing: NOT_TYPING })
 $('end').onclick = () => update(restart({ to: null, page: 'home', status: '' }))
-$('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked }))
+$('step-free').onchange = ({ target }) => update(restart({ stepFree: target.checked, from: placeNow() }))
 $('previous').onclick = () => actions.goToStep(state.step - 1)
 $('next').onclick = () => actions.goToStep(state.step + 1)
 $('speak').onclick = () => speak($('step-text').textContent)
@@ -304,13 +373,7 @@ $('stop-walk').onclick = () => update({ mode: '3d' })
 $('zoom-in').onclick = () => view3d.zoom(1 / ZOOM_STEP)
 $('zoom-out').onclick = () => view3d.zoom(ZOOM_STEP)
 $('fit').onclick = () => view3d.showAll()
-$('blocked').onclick = reportBlocked
-$('clear-blocked').onclick = () => update(restart({ myBlocked: [], status: '' }))
-$('mic').onclick = toggleMic
-$('ask').onsubmit = (event) => {
-  event.preventDefault()
-  ask($('query').value)
-}
+document.querySelectorAll('.mic').forEach((button) => { button.onclick = toggleMic })
 document.querySelectorAll('input[type=file]').forEach((input) => {
   input.onchange = () => {
     const [file] = input.files
@@ -321,7 +384,7 @@ document.querySelectorAll('input[type=file]').forEach((input) => {
 
 render()
 open3d()
-refreshReports()
-setInterval(refreshReports, REPORTS_REFRESH_MS)
+syncReports()
+setInterval(syncReports, REPORTS_REFRESH_MS)
 navigator.serviceWorker?.register('sw.js')
   .catch((error) => console.warn('Offline mode is off:', error.message))

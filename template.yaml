@@ -13,10 +13,10 @@ Resources:
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: link
+        - AttributeName: id
           AttributeType: S
       KeySchema:
-        - AttributeName: link
+        - AttributeName: id
           KeyType: HASH
       TimeToLiveSpecification:
         AttributeName: expiresAt
@@ -45,7 +45,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:PutItem, dynamodb:Scan]
+              Action: [dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Scan]
               Resource: !GetAtt Reports.Arn
             - Effect: Allow
               Action: bedrock:InvokeModel

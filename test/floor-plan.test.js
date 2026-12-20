@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BUILDING } from '../public/building.js'
-import { cellsOf, entryOf, roomOf, spacesOn, SPACES, wallsOn } from '../public/floor-plan.js'
+import { BUILDING, FLOORS, SPACES } from '../public/building.js'
+import { cellsOf, roomOf, spacesOn, wallsOn } from '../public/floor-plan.js'
 import { walkPoints } from '../public/walk-path.js'
 
 const OUTDOOR_PLACES = ['main-gate', 'rain-basera']
@@ -15,10 +15,9 @@ test('every named place indoors has a room on its own floor', () => {
 })
 
 test('no two spaces share a cell', () => {
-  [0, 1, 2].forEach((floor) => {
+  FLOORS.forEach((floor) => {
     const keys = spacesOn(floor).flatMap(cellsOf).map(({ x, z }) => `${x},${z}`)
-    const twice = keys.filter((key, i) => keys.indexOf(key) !== i)
-    assert.deepEqual(twice, [], `floor ${floor}`)
+    assert.equal(new Set(keys).size, keys.length, `floor ${floor}`)
   })
 })
 
@@ -31,19 +30,13 @@ test('every indoor route stays in corridors, rooms, lifts and stairs', () => {
   })
 })
 
-test('every room with a name has a doorway, and it is next to its place', () => {
+test('every room has a doorway, and its place is inside, next to the door', () => {
+  const walls = FLOORS.map(wallsOn)
   SPACES.filter((s) => s.place).forEach((s) => {
-    const doorway = wallsOn(s.floor).filter((w) => w.kind === 'doorway' && w.spaces.includes(s))
+    const doorway = walls[s.floor].filter((w) => w.kind === 'doorway' && w.spaces.includes(s))
     assert.equal(doorway.length, 2, s.place)
-    const { x, z } = placeById.get(s.place)
-    assert.ok(Math.hypot(s.door.x - x, s.door.z - z) <= 7.5, s.place)
+    const place = placeById.get(s.place)
+    assert.ok(inside(s, place), s.place)
+    assert.equal(Math.hypot(s.door.x - place.x, s.door.z - place.z), 2.5, s.place)
   })
-})
-
-test('a route ends inside the room of the destination', () => {
-  const ends = BUILDING.places.map((p) => [p, entryOf(p)]).filter(([, entry]) => entry)
-  assert.ok(ends.length > 8)
-  ends.forEach(([p, entry]) => assert.ok(inside(roomOf(p.id), entry), p.id))
-  assert.equal(entryOf(placeById.get('warm-hall')), null)
-  assert.equal(entryOf(placeById.get('main-gate')), null)
 })
