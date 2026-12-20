@@ -16,7 +16,7 @@ On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parame
 
 In a large public hospital people walk from desk to desk with a slip in their hand. The signs are many, the buildings are joined by open courtyards, and on a winter night every wrong turn is a walk through the cold. When a lift is out of order, everybody finds out only when they stand in front of it.
 
-In exit interviews with 336 first-time outpatients at Gandhi Medical College, Bhopal, 41 % said they took more than 10 minutes to reach their destination ([2026](https://www.ijcmph.com/index.php/ijcmph/article/view/15904)). At Hamidia Hospital in the same city, a newspaper found more than 4 of the 13 lifts of one block closed, and 12 of them a week before ([2024](http://web.archive.org/web/20250319060652/https://www.dailypioneer.com/2024/state-editions/more-than-four-lifts-in-hamidia-hospital-non-functional.html)).
+In exit interviews with 336 first-time outpatients at Gandhi Medical College, Bhopal, 41 % said they took more than 10 minutes to reach their destination ([2026](https://www.ijcmph.com/index.php/ijcmph/article/view/15904)). At the Civil Hospital in Narnaul, a newspaper found that patients often need 15 to 20 minutes to reach a room one or two minutes away ([November 2026](https://www.amarujala.com/haryana/mahendragarh-narnaul/no-staff-at-the-inquiry-counter-patients-left-wandering-in-the-hospital-narnol-news-c-196-1-nnl1005-148235-2026-11-29)). At Hamidia Hospital in Bhopal, another one found more than 4 of the 13 lifts of one block closed, and 12 of them a week before ([2024](http://web.archive.org/web/20250319060652/https://www.dailypioneer.com/2024/state-editions/more-than-four-lifts-in-hamidia-hospital-non-functional.html)).
 
 ## Does it help?
 
@@ -27,7 +27,7 @@ In exit interviews with 336 first-time outpatients at Gandhi Medical College, Bh
 | Trips through the winter cold | for 92 % of them there is a warmer way: 0 m instead of 25 m in the open |
 | Real people, signs against Wayfinder | [take the 3 minute test](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/trial.html), [results so far](https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com/trial.html?results) |
 
-How this was measured, the sources and the limits: [benchmark/README.md](benchmark/README.md). The scripts run with `npm run benchmark`.
+How this was measured, more cases from Indian hospitals, and the limits: [benchmark/README.md](benchmark/README.md). The scripts run with `npm run benchmark`.
 
 ## What it does
 
@@ -96,6 +96,20 @@ New AWS accounts start with limits, so the app has a way around each one:
 - **Bedrock** can start with a limit of 0 until AWS Support raises it. Store an Anthropic API key as a SecureString named `wayfinder-claude-key` in AWS Systems Manager Parameter Store, and Claude answers whenever Bedrock does not. Without it, the phone finds places by its own search.
 - **Lambda** runs only 10 calls at a time, and CloudFront needs a check by AWS Support first. So `npm run build` packs the app into a few files, and the page tries again when the server is busy.
 - **Transcribe** is not part of the Free plan. `UseTranscribe=false` lets the browser read speech, which may send the audio to the maker of the browser. On a paid plan, set it to `true`.
+
+## Compared with other open source projects
+
+The closest ones we found on GitHub on 20 December 2026. Each does something better than Wayfinder. All were updated in the last three months.
+
+| Project | Knows where you are by | Better than Wayfinder at | What Wayfinder adds |
+| --- | --- | --- | --- |
+| [c3nav](https://github.com/c3nav/c3nav) | measured Wi-Fi | used at real events for years, map editor, public API | no survey of access points, Hindi, hospital words, 3D |
+| [mediRoute](https://github.com/cipheroot6/mediRoute) | QR code, then the camera (AR) | position, arrows on the real floor, maps from a real floor plan | works on phones without AR, without internet and in Hindi, warns on a wrong turn |
+| [masarak-v2](https://github.com/abdulmajeedalmabadi-lgtm/masarak-v2) | QR code, steps as a hint | joins the queue of the clinic, screens for the staff | guidance without a tap at every turn, closed lifts, Hindi |
+| [PathGrid](https://github.com/mohammad-mutasim-fuad/PathGrid-Accessible-Indoor-Navigation-System) | QR code, then taps | real floor plans, closures with an end date, inbox for the staff | follows the walk live, 3D, sentences and photos of slips |
+| [MyKTAMap](https://github.com/Karmakta91/MyKTAMap) | steps and compass, for underground galleries | learns the step length over many walks, "I am here" while walking | hospital words, Hindi, closed lifts shared between phones |
+
+We read their documents and parts of their code, and did not test them side by side. The warm way indoors is something we did not see in any of them.
 
 ## Limits
 
