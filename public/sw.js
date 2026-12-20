@@ -1,9 +1,9 @@
 // Network first, so visitors get the newest map. The saved copy is used when offline.
-const CACHE = 'wayfinder-v11'
+const CACHE = 'wayfinder-v12'
 // The files of `npm run build`. From the unbundled sources this list cannot be saved, and the app
 // simply needs the internet.
 const APP_FILES = [
-  '/', '/styles.css', '/app.js', '/shared.js', '/scene.js', '/vendor/three.js', '/icon.svg', '/icons.svg',
+  '/', '/styles.css', '/landing.css', '/fonts/anek-devanagari.woff2', '/fonts/anek-latin.woff2', '/app.js', '/shared.js', '/scene.js', '/vendor/three.js', '/icon.svg', '/icons.svg',
   '/app.webmanifest',
 ]
 

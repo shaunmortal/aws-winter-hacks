@@ -8,7 +8,7 @@ import { STOREY } from './walk-path.js'
 
 export const WARM = '#e8590c'
 export const COLD = '#1c7ed6'
-const HERE = '#0b5d5e'
+const HERE = '#15171a'
 const FLOOR_OFFSET = 0.07
 
 const ribbon = new PlaneGeometry(1, 1)

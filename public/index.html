@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="hi">
+<html lang="hi" translate="no">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10353b">
+  <meta name="theme-color" content="#ffc31f">
+  <meta name="google" content="notranslate">
   <meta name="description" content="Find your way inside the hospital, by the warm way.">
   <title>Wayfinder</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -17,14 +18,16 @@
       setTimeout(() => location.reload(), 600 * (tries + 1))
     }
   </script>
+  <link rel="preload" href="fonts/anek-devanagari.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css" onerror="loadAgain()">
+  <link rel="stylesheet" href="landing.css" onerror="loadAgain()">
   <script type="module" src="app.js" onerror="loadAgain()" onload="sessionStorage.removeItem('tries')"></script>
 </head>
 <body>
   <header>
     <p class="brand">
-      <svg class="icon"><use href="icons.svg#pin"/></svg>
-      <span><b>Wayfinder</b><small data-t="hospital"></small></span>
+      <svg class="icon"><use href="icons.svg#mark"/></svg>
+      <b>Wayfinder</b><small data-t="hospital"></small>
     </p>
     <nav>
       <button type="button" data-page="home"><svg class="icon"><use href="icons.svg#search"/></svg><span data-t="navHome"></span></button>
@@ -33,8 +36,61 @@
       <button type="button" data-page="warmth"><svg class="icon"><use href="icons.svg#flame"/></svg><span data-t="navWarmth"></span></button>
       <button type="button" id="emergency"><svg class="icon"><use href="icons.svg#cross"/></svg><span data-t="navEmergency"></span></button>
     </nav>
-    <button type="button" id="lang"><svg class="icon"><use href="icons.svg#globe"/></svg><span data-t="otherLanguage"></span></button>
+    <button type="button" class="lang"><span data-t="otherLanguage"></span></button>
   </header>
+
+  <section id="landing" hidden>
+    <div id="landing-view">
+      <div id="landing-top">
+        <p class="brand"><svg class="icon"><use href="icons.svg#mark"/></svg><b>Wayfinder</b></p>
+        <button type="button" class="lang"><span data-t="otherLanguage"></span></button>
+        <button type="button" class="open-app" data-t="landingSkip"></button>
+      </div>
+
+      <div data-chapter="hero">
+        <h1><span data-t="landingTitle1"></span> <em data-t="landingTitle2"></em> <span data-t="landingTitle3"></span></h1>
+        <p data-t="landingIntro"></p>
+        <button type="button" class="open-app sign-button"><span data-t="landingOpen"></span><svg class="icon"><use href="icons.svg#straight"/></svg></button>
+        <small id="scroll-hint" data-t="landingScroll"></small>
+      </div>
+
+      <div data-chapter="steps"><h2 data-t="landingSteps"></h2><p data-t="landingStepsMore"></p></div>
+      <div data-chapter="wrong"><h2 data-t="landingWrong"></h2><p data-t="landingWrongMore"></p></div>
+      <div data-chapter="cold"><h2 data-t="landingCold"></h2><div id="cold-bars"></div></div>
+
+      <div data-chapter="slip">
+        <h2 data-t="landingSlip"></h2>
+        <p data-t="landingSlipMore"></p>
+        <div id="slip" aria-hidden="true">
+          <b data-t="landingSlipHead"></b><small>OPD &nbsp; 20/12</small>
+          <svg viewBox="0 0 220 92"><path d="M8 78c8-10 14 8 22-1s12 8 24-1 10 7 20 0 16 4 30-1"/></svg>
+          <i>CBC, LFT</i>
+          <span id="slip-scan"></span>
+          <strong><span>B111</span> <span data-t="landingSlipFound"></span></strong>
+        </div>
+      </div>
+
+      <div data-chapter="lift">
+        <h2 data-t="landingLift"></h2>
+        <p data-t="landingLiftMore"></p>
+        <svg id="detour-drawing" viewBox="0 0 360 170" aria-hidden="true">
+          <path class="walls" d="M10 60H88M132 60H228M272 60H350M10 120H350M88 60V12H132V60M228 60V12H272V60"/>
+          <path class="way way-old" pathLength="100" d="M24 90H110V30"/>
+          <path class="way way-new" pathLength="100" d="M24 90H250V30"/>
+          <g class="shut"><circle cx="110" cy="36" r="17"/><path d="M102 28l16 16M118 28l-16 16"/></g>
+          <text x="141" y="30">A1</text><text x="281" y="30">A2</text>
+        </svg>
+      </div>
+
+      <div data-chapter="end">
+        <h2 data-t="landingEnd"></h2>
+        <button type="button" class="open-app sign-button"><span data-t="landingOpen"></span><svg class="icon"><use href="icons.svg#straight"/></svg></button>
+        <small data-t="demoNote"></small>
+      </div>
+
+      <div id="rail" aria-hidden="true"><p id="rail-way"></p><i id="rail-me"></i></div>
+    </div>
+  </section>
 
   <section id="stage">
     <div id="map"></div>
@@ -75,7 +131,7 @@
     <button type="button" id="resume" hidden></button>
 
     <section id="page-home">
-      <h1 data-t="where"></h1>
+      <h1 id="home-title" tabindex="-1" data-t="where"></h1>
       <form id="trip">
         <div id="ends">
           <label><small data-t="from"></small><input id="from" type="text" maxlength="200" autocomplete="off" data-field="from"></label>

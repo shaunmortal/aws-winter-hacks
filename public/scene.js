@@ -8,7 +8,8 @@ import { CELL, roomOf, spacesOn } from './floor-plan.js'
 import { linkKey } from './route.js'
 import { createBuilding, createLiftCabin, LOW_WALL } from './scene-building.js'
 import { createLabels } from './scene-labels.js'
-import { createOutdoors } from './scene-outdoors.js'
+import { createMood } from './scene-mood.js'
+import { createOutdoors, FIRES, LAMPS } from './scene-outdoors.js'
 import { createRoute } from './scene-route.js'
 import { createWalk, LIFT_DEPTH, STOREY, walkPoints } from './walk-path.js'
 
@@ -20,19 +21,25 @@ const PREVIEW_WIDTH = 640
 const MAX_PIXEL_RATIO = 2
 const SLOW_FRAME_SECONDS = 1 / 32
 const FRAMES_PER_CHECK = 50
-const SKY = '#dde7ee'
 const LIFT_OFF = 70 // how far upper floors fly up when a lower floor is opened
 
 const CAMERA_FROM = { '2d': new Vector3(0, 1, 0.01), '3d': new Vector3(-0.07, 1, 0.78).normalize() }
 // In the lift people turn round to the door. Slightly sideways, so the turn has a direction.
 const LIFT_DOOR = new Vector3(0.12, 0, 1).normalize()
 const FOV = { map: 32, walk: 68 }
-const FOG = { map: 0.0012, indoors: 0.004, outdoors: 0.03 }
+const FOG = { map: 0.0012, indoors: 0.004, outdoors: 0.03, dawn: 0.033 }
+// How blue and dark the dawn of the landing page is. Inside it is warm and bright.
+const DAWN = { outdoors: 1, indoors: 0.4, map: 0 }
+const SUN_INDOORS = 0.2 // little of it comes in, and it draws ragged edges on inner walls
+const SEES_OUTSIDE = 9 // metres before a door, where the eyes are used to the dark outside again
+const INTRO_START = { x: 0, z: -74 } // the landing page begins on the road and comes closer
+const LINE_BEFORE_GATE = 26 // on the landing page the line starts at the feet
+const DOOR_LIGHTS = [[0, 2, -9], [0, 2, 9.5], [0, 2, 35.5]]
 const ROUTE_WIDTH = { map: 1.15, walk: 0.5 }
 const FULL_SIZE_DISTANCE = 110 // from further away the route, the pin and the dot grow
 // The part of the picture that tabs and buttons do not cover, from -1 to 1.
 const FREE_AREA = { x: 0.86, top: 0.76, bottom: -0.82 }
-const PADDING = { step: 11, route: 4, floor: 1 }
+const PADDING = { step: 11, route: 4, floor: 1, tour: 15 }
 const NEAREST_FRAME = 48 // close enough to read the door numbers, with some rooms around
 const ZOOM_LIMITS = { min: 14, max: 340 }
 const OUTDOOR_LABEL_HEIGHT = { 'main-gate': 6.8, 'rain-basera': 4.6 }
@@ -49,21 +56,21 @@ const createRenderer = (container) => {
 
 const createWorld = (renderer, map) => {
   const scene = new Scene()
-  scene.background = new Color(SKY)
-  scene.fog = new FogExp2(SKY, FOG.map)
+  scene.background = new Color()
+  scene.fog = new FogExp2('#ffffff', FOG.map)
   const generator = new PMREMGenerator(renderer)
   scene.environment = generator.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.4
   generator.dispose()
 
-  const sun = new DirectionalLight('#fff0d8', 2.5)
+  const sun = new DirectionalLight()
   sun.position.set(-55, 85, 8)
   sun.target.position.set(0, 0, -42)
   sun.castShadow = true
   sun.shadow.mapSize.set(4096, 4096)
   Object.assign(sun.shadow.camera, { left: -105, right: 105, top: 95, bottom: -95, near: 5, far: 260 })
   sun.shadow.normalBias = 0.06
-  scene.add(new HemisphereLight('#eef5fb', '#b5ad98', 1.5), sun, sun.target)
+  const sky = new HemisphereLight('#ffffff', '#b5ad98')
+  scene.add(sky, sun, sun.target)
 
   const building = createBuilding(map)
   const outdoors = createOutdoors(map)
@@ -71,7 +78,10 @@ const createWorld = (renderer, map) => {
   const cabin = createLiftCabin(building.materials)
   cabin.visible = false
   scene.add(...building.floors.map((f) => f.group), outdoors.group, route.group, cabin)
-  return { scene, building, outdoors, route, cabin }
+  const mood = createMood({
+    scene, sun, sky, windows: building.materials.litWindow, lamps: LAMPS, fires: FIRES, doors: DOOR_LIGHTS,
+  })
+  return { scene, building, outdoors, route, cabin, mood }
 }
 
 const labelsFor = (map, { floor, to, nameOf, texts, closed }, here) => {
@@ -108,11 +118,12 @@ const labelsFor = (map, { floor, to, nameOf, texts, closed }, here) => {
 /**
  * Throws when the browser has no WebGL, so the caller can fall back to the flat map.
  * onPick(id): the name of a room, a lift or stairs was tapped.
- * covers: page elements that lie over the map.
+ * covers: page elements that lie over the map. leftCover(): how many pixels on the left are under
+ * the panel, so the middle of the picture is the middle of what can be seen.
  */
-export const createScene = (container, map, { onPick, covers }) => {
+export const createScene = (container, map, { onPick, covers, leftCover }) => {
   const renderer = createRenderer(container)
-  const { scene, building, outdoors, route, cabin } = createWorld(renderer, map)
+  const { scene, building, outdoors, route, cabin, mood } = createWorld(renderer, map)
   const labels = createLabels(container, { onPick, covers })
   const camera = new PerspectiveCamera(FOV.map, 1, 0.1, 700)
   const controls = new OrbitControls(camera, renderer.domElement)
@@ -126,7 +137,7 @@ export const createScene = (container, map, { onPick, covers }) => {
 
   // Animation state changes on every frame, so unlike the rest of the app it is updated in place.
   const now = {
-    time: 0, fov: FOV.map, fog: FOG.map, bearing: 0, isSettled: false,
+    time: 0, fov: FOV.map, fog: FOG.map, bearing: 0, isSettled: false, dawn: 0, shift: 0, sun: 1,
     away: FLOORS.map(() => 0), open: FLOORS.map(() => 0),
   }
   const heading = new Vector3(0, 0, -1)
@@ -147,7 +158,13 @@ export const createScene = (container, map, { onPick, covers }) => {
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(clientWidth, clientHeight)
     camera.aspect = clientWidth / clientHeight
-    camera.updateProjectionMatrix()
+    lens(camera, now.shift)
+  }
+
+  // Moves the middle of the picture to the right, by half of what the panel covers.
+  const lens = (eye, shift) => {
+    const { clientWidth: width, clientHeight: height } = container
+    eye.setViewOffset(width, height, -shift / 2, 0, width, height) // updates the projection too
   }
 
   // Map positions that have to be in the picture: the current step, the route on this floor, or
@@ -160,7 +177,7 @@ export const createScene = (container, map, { onPick, covers }) => {
     const spots = onFloor.length > 0 ? onFloor : BLOCKS.filter((b) => floor < b.floors)
       .flatMap(({ x0, x1, z0, z1 }) => [{ x: x0, z: z0 }, { x: x1, z: z1 }])
       .concat(floor === 0 ? [{ x: 0, z: -33 }] : [])
-    const pad = PADDING[step.length > 0 ? 'step' : route.length > 0 ? 'route' : 'floor']
+    const pad = PADDING[shown.isTour ? 'tour' : step.length > 0 ? 'step' : route.length > 0 ? 'route' : 'floor']
     const [xs, zs] = [spots.map((p) => p.x), spots.map((p) => p.z)]
     const [x0, x1] = [Math.min(...xs) - pad, Math.max(...xs) + pad]
     const [z0, z1] = [Math.min(...zs) - pad, Math.max(...zs) + pad]
@@ -173,13 +190,15 @@ export const createScene = (container, map, { onPick, covers }) => {
     const lookAt = corners[0].clone().add(corners[3]).multiplyScalar(0.5)
     const from = CAMERA_FROM[shown.mode]
     const probe = new PerspectiveCamera(FOV.map, camera.aspect, 0.1, 700)
+    const covered = leftCover() / container.clientWidth
+    lens(probe, leftCover())
     const fits = (distance) => {
       probe.position.copy(lookAt).addScaledVector(from, distance)
       probe.lookAt(lookAt)
       probe.updateMatrixWorld()
       return corners.every((corner) => {
         const { x, y } = corner.clone().project(probe)
-        return Math.abs(x) < FREE_AREA.x && y < FREE_AREA.top && y > FREE_AREA.bottom
+        return Math.abs(x - covered) < FREE_AREA.x * (1 - covered) && y < FREE_AREA.top && y > FREE_AREA.bottom
       })
     }
     let distance = NEAREST_FRAME
@@ -219,7 +238,7 @@ export const createScene = (container, map, { onPick, covers }) => {
     const lastMetre = Math.max(0, walk.length - STOP_BEFORE_END)
     const metres = Math.min(lastMetre, person?.metres ?? 0)
     const spot = walk.at(metres)
-    const ahead = walk.at(metres + LOOK_AHEAD)
+    const ahead = walk.at(Math.max(0, metres) + LOOK_AHEAD)
     const wanted = new Vector3(ahead.x - spot.x, (ahead.level - spot.level) * STOREY * 0.35, spot.z - ahead.z)
     const isMovingAhead = Math.hypot(wanted.x, wanted.z) > 0.8
     if (person?.heading != null) {
@@ -232,12 +251,14 @@ export const createScene = (container, map, { onPick, covers }) => {
       heading.lerp(direction, 1 - Math.exp(-3.2 * seconds)).normalize()
       now.bearing = Math.atan2(heading.x, -heading.z) * MathUtils.RAD2DEG
     }
-    const eye = new Vector3(spot.x, spot.level * STOREY + EYE_HEIGHT, -spot.z)
+    const before = Math.min(0, person?.metres ?? 0) // the landing page starts in front of the way
+    const eye = new Vector3(spot.x, spot.level * STOREY + EYE_HEIGHT, -spot.z - before)
     // The camera first flies down to the start. Walking begins when it gets there.
     now.isSettled = camera.position.distanceTo(eye) < 3
     if (now.isSettled && !calm) eye.y += Math.sin(metres * 1.9) * 0.025
     camera.position.lerp(eye, 1 - Math.exp(-(now.isSettled ? 6 : 2.8) * seconds))
     camera.lookAt(camera.position.clone().add(heading))
+    if (person?.sway) camera.rotateY(-person.sway.x).rotateX(-person.sway.y)
     rideLift(spot)
     return spot
   }
@@ -274,11 +295,12 @@ export const createScene = (container, map, { onPick, covers }) => {
     })
   }
 
-  const setAir = (fog, fov) => {
+  const setAir = (fog, fov, shift) => {
     scene.fog.density = fog
-    if (Math.abs(camera.fov - fov) < 0.01) return
+    if (Math.abs(camera.fov - fov) < 0.01 && Math.abs(now.shift - shift) < 0.2) return
     camera.fov = fov
-    camera.updateProjectionMatrix()
+    now.shift = shift
+    lens(camera, shift)
   }
 
   // A small picture of the next turn. It is drawn in a corner of the big canvas and copied out
@@ -344,9 +366,15 @@ export const createScene = (container, map, { onPick, covers }) => {
       controls.update(seconds)
     }
     now.fov = calm ? (isWalk ? FOV.walk : FOV.map) : MathUtils.damp(now.fov, isWalk ? FOV.walk : FOV.map, 3, seconds)
-    const air = isOutdoors ? FOG.outdoors : FOG.indoors
+    const { isTour } = shown
+    const air = !isOutdoors ? FOG.indoors : isTour ? FOG.dawn : FOG.outdoors
     now.fog = MathUtils.damp(now.fog, isWalk ? air : FOG.map, 1.8, seconds)
-    setAir(now.fog, now.fov)
+    const seesOutside = isWalk && isTour && (isOutdoors || walk.at(person.metres + SEES_OUTSIDE).type === 'outdoor')
+    const dawn = seesOutside ? DAWN.outdoors : isWalk ? DAWN.indoors : DAWN.map
+    now.dawn = MathUtils.damp(now.dawn, isTour ? dawn : 0, 2.2, seconds)
+    setAir(now.fog, now.fov, calm ? leftCover() : MathUtils.damp(now.shift, leftCover(), 4, seconds))
+    now.sun = MathUtils.damp(now.sun, isWalk && !isOutdoors ? SUN_INDOORS : 1, 2.2, seconds)
+    mood.set({ amount: now.dawn < 0.005 ? 0 : now.dawn, sunshine: now.sun, time: now.time, camera })
     poseBuilding(seconds, spot?.level ?? shown.floor)
     outdoors.fog.group.visible = isOutdoors
     if (isOutdoors) outdoors.fog.drift(now.time)
@@ -360,7 +388,7 @@ export const createScene = (container, map, { onPick, covers }) => {
     watchSpeed(seconds)
   }
 
-  const setRoute = ({ path, to }) => {
+  const setRoute = ({ path, to, isTour }) => {
     building.highlight(to)
     if (path.length < 2) {
       points = []
@@ -370,7 +398,8 @@ export const createScene = (container, map, { onPick, covers }) => {
     }
     points = walkPoints(map, path)
     walk = createWalk(points)
-    route.show(points)
+    const [first, ...rest] = points
+    route.show(isTour ? [{ ...first, z: first.z - LINE_BEFORE_GATE }, { ...first, type: 'outdoor' }, ...rest] : points)
   }
 
   const pointOf = ({ path, from, node }) => {
@@ -381,7 +410,8 @@ export const createScene = (container, map, { onPick, covers }) => {
 
   /**
    * Shows the state of the app: { mode: '2d' | '3d' | 'walk', floor, path, from, to, node, nextNode,
-   * lang, nameOf, texts, closed }. `closed` is a set of lift, stairs and link ids. The current step goes from `node` to `nextNode` of the path. Only what
+   * lang, nameOf, texts, closed, isTour }. `closed` is a set of lift, stairs and link ids, `isTour`
+   * is the landing page. The current step goes from `node` to `nextNode` of the path. Only what
    * changed since the last call is worked on.
    */
   const show = (next) => {
@@ -394,6 +424,11 @@ export const createScene = (container, map, { onPick, covers }) => {
       if (!person) here = pointOf(next)
       labels.show(labelsFor(map, next, person ? null : here)) // a moving dot has an arrow, no name
     }
+    if (next.isTour && !before.isTour && next.mode === 'walk') {
+      camera.position.set(INTRO_START.x, EYE_HEIGHT, -INTRO_START.z)
+      Object.assign(now, { dawn: DAWN.outdoors, fog: FOG.dawn, fov: FOV.walk, bearing: 0 })
+      heading.set(0, 0, -1)
+    }
     if (before.mode === 'walk' && next.mode !== 'walk') {
       cabin.visible = false
       now.isSettled = false
@@ -405,7 +440,8 @@ export const createScene = (container, map, { onPick, covers }) => {
   }
 
   /** Where the guided person is: { metres, heading, bearing } along the path, or null when the
-   *  guidance ends. Without a heading the camera looks along the way. */
+   *  guidance ends. Without a heading the camera looks along the way. `sway` { x, y } turns the
+   *  head a little, in radians. */
   const setPerson = (next) => {
     const hasChanged = Boolean(next) !== Boolean(person)
     person = next

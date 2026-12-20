@@ -1,7 +1,7 @@
 // Every surface is painted here on a canvas, so there are no image files to download.
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from './vendor/three.js'
 
-const FONT = 'system-ui, "Noto Sans Devanagari", sans-serif'
+const FONT = '"Anek", system-ui, "Noto Sans Devanagari", sans-serif'
 
 /** Same seed, same numbers: the hospital looks the same on every visit. */
 export const createRandom = (seed) => {
@@ -229,12 +229,16 @@ const fitText = (c, text, { x, y, size, weight, maxWidth }) => {
 }
 
 /** A hospital board in Hindi and English. */
-export const signBoard = (hindi, english, background = '#12505a') => paint(1024, 288, (c, w, h) => {
+const SIGN = { yellow: ['#ffc31f', '#15171a'], black: ['#1b1e22', '#ffc31f'], red: ['#c4201b', '#fff'] }
+
+/** Black on yellow, like the boards at an Indian railway station. */
+export const signBoard = (hindi, english, kind = 'yellow') => paint(1024, 288, (c, w, h) => {
+  const [background, ink] = SIGN[kind]
   fill(c, background, 0, 0, w, h)
-  c.strokeStyle = 'rgba(255,255,255,0.85)'
-  c.lineWidth = 6
-  c.strokeRect(14, 14, w - 28, h - 28)
-  c.fillStyle = '#fff'
+  c.strokeStyle = ink
+  c.lineWidth = 7
+  c.strokeRect(16, 16, w - 32, h - 32)
+  c.fillStyle = ink
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   fitText(c, hindi, { x: w / 2, y: h * 0.39, size: 116, weight: 700, maxWidth: w - 90 })
@@ -247,7 +251,7 @@ const PLATES = { columns: 16, rows: 32 }
 export const numberPlates = (numbers) => {
   const texture = paint(2048, 2048, (c, w, h) => {
     const [width, height] = [w / PLATES.columns, h / PLATES.rows]
-    fill(c, '#12505a', 0, 0, w, h)
+    fill(c, SIGN.black[0], 0, 0, w, h)
     c.fillStyle = '#fff'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
@@ -264,6 +268,28 @@ export const numberPlates = (numbers) => {
   }
   return { texture, areaOf }
 }
+
+/** The light around a lamp, white in the middle. */
+export const glow = () => paint(128, 128, (c, w) => {
+  const gradient = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2)
+  ;[[0, 1], [0.12, 0.5], [0.35, 0.16], [0.7, 0.035], [1, 0]].forEach(([at, alpha]) =>
+    gradient.addColorStop(at, `rgba(255,255,255,${alpha})`))
+  c.fillStyle = gradient
+  c.fillRect(0, 0, w, w)
+})
+
+/** A window with the light on, seen from outside. */
+export const litWindow = () => paint(WINDOW.right - WINDOW.left, Math.round(WINDOW.bottom - WINDOW.top), (c, w, h) => {
+  const gradient = c.createLinearGradient(0, 0, 0, h)
+  gradient.addColorStop(0, '#ffe9b8')
+  gradient.addColorStop(1, '#f2a648')
+  c.fillStyle = gradient
+  c.fillRect(0, 0, w, h)
+  fill(c, 'rgba(120, 60, 20, 0.35)', 0, 0, w * 0.2, h) // a curtain
+  fill(c, 'rgba(120, 60, 20, 0.22)', w * 0.86, 0, w * 0.14, h)
+  ;[0.33, 0.66].forEach((x) => fill(c, '#5a4630', w * x - 3, 0, 6, h))
+  fill(c, '#5a4630', 0, h * 0.3, w, 5)
+})
 
 /** How thick the mist is: black is clear air, white is thick. */
 export const mist = () => paint(512, 512, (c, w, h) => {

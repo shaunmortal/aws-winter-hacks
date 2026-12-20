@@ -13,11 +13,13 @@ export const create = (tag, props = {}, ...children) => {
   return element
 }
 
-const placeButton = (place, { t, nameOf, note, onPick }) =>
+/** One line of a directory board: room number, name and floor, and how far it is. */
+const placeButton = (place, { t, nameOf, onPick, metres }) =>
   create('button', { type: 'button', className: 'place', onclick: () => onPick(place.id) },
-    create('i', { className: `dot dot-${place.kind}` }),
-    create('span', {}, create('b', { textContent: nameOf(place) }),
-      create('small', { textContent: note ?? roomAt(place, t) })))
+    create('span', { className: `number number-${place.kind}`, textContent: place.number ?? '' }),
+    create('span', { className: 'name' }, create('b', { textContent: nameOf(place) }),
+      create('small', { textContent: t.floors[place.floor] })),
+    ...(Number.isFinite(metres) ? [create('span', { className: 'far', textContent: t.metres(metres) })] : []))
 
 export const renderText = ({ state, t, isRecording }) => {
   document.documentElement.lang = state.lang
@@ -47,16 +49,16 @@ const renderHome = ({ state, t, nameOf, from, to, quick, search, metresTo, actio
   $('matches').replaceChildren(...(isSearching && matches.length === 0
     ? [create('p', { className: 'note', textContent: t.noMatch })]
     : matches.map((p) => placeButton(p, {
-      t, nameOf, onPick: pick,
-      note: field === 'from' ? undefined : `${roomAt(p, t)}, ${t.metresAway(metresTo(p.id))}`,
+      t, nameOf, onPick: pick, metres: field === 'from' ? undefined : metresTo(p.id),
     }))))
   $('page-home').classList.toggle('is-typing', isSearching)
-  $('quick').replaceChildren(...quick.map((p) => placeButton(p, { t, nameOf, onPick: actions.goTo })))
+  $('quick').replaceChildren(...quick.map((p) =>
+    placeButton(p, { t, nameOf, onPick: actions.goTo, metres: metresTo(p.id) })))
 }
 
 // All rooms, folded up by floor and block. They only change with the language.
 let listedIn = ''
-const renderPlaces = ({ state, t, nameOf, rooms, search, actions }) => {
+const renderPlaces = ({ state, t, nameOf, rooms, search, metresTo, actions }) => {
   const isFiltering = state.typing.field === 'filter' && state.typing.text.trim() !== ''
   const options = { t, nameOf, onPick: actions.goTo }
   if (state.typing.field !== 'filter') $('filter').value = ''
@@ -64,7 +66,7 @@ const renderPlaces = ({ state, t, nameOf, rooms, search, actions }) => {
   const askButton = () => create('button', {
     type: 'button', className: 'primary', textContent: t.askAi, onclick: () => actions.ask(state.typing.text),
   })
-  $('found').replaceChildren(...found.map((p) => placeButton(p, options)), ...(isFiltering ? [askButton()] : []))
+  $('found').replaceChildren(...found.map((p) => placeButton(p, { ...options, metres: metresTo(p.id) })), ...(isFiltering ? [askButton()] : []))
   $('all-places').hidden = isFiltering
   if (listedIn === state.lang) return
   listedIn = state.lang
@@ -72,7 +74,7 @@ const renderPlaces = ({ state, t, nameOf, rooms, search, actions }) => {
   $('all-places').replaceChildren(...[...groups.values()].map((found) => create('details', {},
     create('summary', { textContent: t.block(found[0].block, t.floors[found[0].floor], found.length) }),
     create('div', { className: 'places' },
-      ...found.map((p) => placeButton(p, { ...options, note: p.group ? '' : p.number }))))))
+      ...found.map((p) => placeButton(p, options))))))
 }
 
 const closureRow = ({ id, name, since, t, actions }) => {
@@ -99,13 +101,14 @@ const renderClosures = ({ state, t, nameOf, shafts, closureName, actions }) => {
 
 const renderWarmth = ({ t, nameOf, warmPlaces, metresTo, actions }) =>
   $('warm-places').replaceChildren(...warmPlaces.map((place) =>
-    placeButton(place, { t, nameOf, onPick: actions.goTo, note: t.metresAway(metresTo(place.id)) })))
+    placeButton(place, { t, nameOf, onPick: actions.goTo, metres: metresTo(place.id) })))
 
 const PAGE_RENDERERS = { home: renderHome, places: renderPlaces, closures: renderClosures, warmth: renderWarmth }
 
 export const renderPages = (view) => {
   const { state } = view
   PAGES.forEach((page) => { $(`page-${page}`).hidden = page !== state.page })
+  $('landing').hidden = state.page !== 'landing'
   document.querySelectorAll('nav [data-page]').forEach((button) => {
     const isCurrent = button.dataset.page === state.page
     if (isCurrent) button.setAttribute('aria-current', 'page')
@@ -123,7 +126,7 @@ export const renderStageTools = ({ state, t, has3d, routeFloors, actions }) => {
   ;['floors', 'legend'].forEach((id) => { $(id).hidden = isWalk || isLive })
   $('modes').hidden = isWalk || !has3d
   $('look-ahead').hidden = !isLive
-  $('live').hidden = !isLive
+  $('live').hidden = !isLive && state.page !== 'landing'
   $('mini').hidden = !isWalk && has3d
   $('floors').replaceChildren(...t.floors.map((name, floor) => {
     const [first, ...rest] = name.split(' ')

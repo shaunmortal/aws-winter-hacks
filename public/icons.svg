@@ -2,6 +2,7 @@
   <defs>
     <style>symbol { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }</style>
   </defs>
+  <symbol id="mark" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2.2" fill="currentColor"/><path stroke-width="3.4" stroke-linecap="butt" stroke-linejoin="miter" d="M5 19V11.500H18V6"/><path fill="currentColor" stroke="none" d="M12.800 7.500 18 1l5.200 6.500Z"/></symbol>
   <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
   <symbol id="list" viewBox="0 0 24 24"><path d="M4 21V6l8-3v18M12 9h8v12M2 21h20M7.5 8v.01M7.5 12v.01M7.5 16v.01M16 13v.01M16 17v.01"/></symbol>
   <symbol id="pin" viewBox="0 0 24 24"><path d="M12 21.5s7-6.2 7-11.5a7 7 0 0 0-14 0c0 5.3 7 11.5 7 11.500Z"/><circle cx="12" cy="10" r="2.5"/></symbol>

@@ -1,6 +1,6 @@
 // Builds the hospital from the same floor plan the routes use, so what you see is where you walk.
 import {
-  BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry,
   Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, PlaneGeometry, Shape, Vector2,
 } from './vendor/three.js'
 import { BLOCKS, FLOORS } from './building.js'
@@ -8,7 +8,7 @@ import { CELL, cellsOf, roomOf, spacesOn, wallsOn } from './floor-plan.js'
 import { createFurniture, createPlants } from './scene-rooms.js'
 import { copies, standing, tiled } from './scene-shapes.js'
 import {
-  ceiling, createRandom, facade, grain, hospitalWall, numberPlates, signBoard, terrazzo, tiles, windowWall, wood,
+  ceiling, createRandom, facade, grain, hospitalWall, litWindow, numberPlates, signBoard, terrazzo, tiles, windowWall, wood,
 } from './scene-textures.js'
 import { LIFT_DEPTH, STAIRS, STOREY } from './walk-path.js'
 
@@ -61,6 +61,7 @@ const createMaterials = () => {
       metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide,
     }),
     lamp: new MeshBasicMaterial({ color: '#ffffff' }),
+    litWindow: new MeshBasicMaterial({ map: litWindow(), transparent: true, opacity: 0, visible: false, fog: false }),
     rooms: Object.fromEntries(Object.entries(FLOOR_COLORS).map(([kind, color]) =>
       [kind, textured(floorTiles, { color, roughness: 0.6 })])),
     chosen: textured(floorTiles, { color: '#ff9d4d', roughness: 0.6 }),
@@ -85,6 +86,16 @@ const jambOf = (wall) => {
   return {
     ...placed(wall), x: door.x + Math.sign(wall.x - door.x) * (opening + width) / 2, scale: [width, 1, 1],
   }
+}
+
+// At dawn the light is on behind some of the windows.
+const litWindows = (material, walls, seed) => {
+  const random = createRandom(seed)
+  const lit = walls.filter((w) => w.kind === 'outside' && random() < 0.5)
+  const mesh = copies(new PlaneGeometry(1.64, 1.45).translate(0, 1.775, OUTER / 2 + 0.02), material, lit.map(placed))
+  const tint = new Color()
+  lit.forEach((_, i) => mesh.setColorAt(i, tint.setScalar(0.3 + random() * 0.7)))
+  return mesh
 }
 
 const addWalls = (group, materials, walls, height) => {
@@ -146,20 +157,22 @@ const addCorridorDetails = ({ base, detail }, materials, walls, seed) => {
   )
 }
 
+const isOnOuterWall = ({ x, z }) => BLOCKS.some(({ x0, z0 }) => x === x0 || z === z0)
+
 const addCeiling = ({ detail }, materials, spaces) => {
   const cells = spaces.filter((s) => s.type === 'corridor' || s.type === 'room').flatMap(cellsOf)
   detail.add(
     copies(new PlaneGeometry(CELL, CELL).rotateX(Math.PI / 2), materials.ceiling,
       cells.map(({ x, z }) => ({ x: x + CELL / 2, y: CEILING_HEIGHT, z: z + CELL / 2 }))),
     copies(new BoxGeometry(1.2, 0.05, 0.4), materials.lamp,
-      cells.filter(({ x, z }) => (x / CELL + z / CELL) % 2 === 0 && x % 5 === 0)
+      cells.filter(({ x, z }) => (x / CELL + z / CELL) % 2 === 0 && x % 5 === 0 && !isOnOuterWall({ x, z }))
         .map(({ x, z }) => ({ x, y: CEILING_HEIGHT - 0.03, z }))),
   )
 }
 
 // Hangs across the corridor, readable from both directions.
-const hangingSign = (name, x, z, background) => {
-  const map = signBoard(name.hi, name.name, background)
+const hangingSign = (name, x, z, kind) => {
+  const map = signBoard(name.hi, name.name, kind)
   const material = new MeshStandardMaterial({
     map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.8,
   })
@@ -176,11 +189,11 @@ const addSigns = ({ detail }, map, floor) => {
   const middleOf = ({ z0, door }) => door.z + (door.z === z0 ? -CELL : CELL)
   detail.add(
     ...places.flatMap((p) =>
-      hangingSign(p, p.x, middleOf(roomOf(p.id)), p.kind === 'emergency' ? '#b3261e' : undefined)),
+      hangingSign(p, p.x, middleOf(roomOf(p.id)), p.kind === 'emergency' ? 'red' : undefined)),
     ...map.shafts.flatMap((s) => {
       const { z0 } = spacesOn(floor).find(({ type, x0, x1, ...space }) =>
         type === s.type && s.x > x0 && s.x < x1 && space.shaft === s.id)
-      return hangingSign(s, s.x, z0 - CELL, '#3d545a')
+      return hangingSign(s, s.x, z0 - CELL, 'black')
     }),
   )
 }
@@ -299,6 +312,7 @@ const createFloor = (map, materials, plates, floor) => {
   const kinds = new Map(map.places.map((p) => [p.id, p.kind]))
   addWalls(parts.full, materials, walls, WALL_HEIGHT)
   addWalls(parts.low, materials, walls, LOW_WALL)
+  parts.full.add(litWindows(materials.litWindow, walls, 7 + floor * 13))
   addCorridorDetails(parts, materials, walls, 5 + floor * 31)
   addCeiling(parts, materials, spaces)
   addSigns(parts, map, floor)
@@ -309,7 +323,7 @@ const createFloor = (map, materials, plates, floor) => {
   const group = new Group()
   group.add(...Object.values(parts))
   group.traverse((node) => {
-    node.castShadow = node.material !== materials.glass
+    node.castShadow = ![materials.glass, materials.litWindow].includes(node.material)
     node.receiveShadow = true
   })
   addFloors(parts.base, materials, spaces, (place) => kinds.get(place) ?? 'room')

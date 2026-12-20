@@ -19,8 +19,8 @@ const TREES = [
   [-16, -19], [17, -18], [33, -22], [48, -17], [-63, -8], [-65, 18], [-64, 44], [-66, 70], [-63, 94],
   [65, -6], [64, 24], [66, 47], [63, 73], [66, 97], [-45, 108], [-18, 110], [12, 108], [40, 111],
 ]
-const FIRES = [[-43, -26.5], [7, -31]]
-const LAMPS = [[-4, 17], [4, 28], [-4, 62], [4, 73], [5, -17], [-5, -26], [-24, -24], [-40, -27]]
+export const FIRES = [[-43, -26.5], [3.7, -27]]
+export const LAMPS = [[-4, 17], [4, 28], [-4, 62], [4, 73], [5, -17], [-5, -26], [-24, -24], [-40, -27]]
 const MIST_AREAS = [
   { x: [-26, 24], z: [13, 32], count: 14 },
   { x: [-26, 24], z: [58, 77], count: 14 },
@@ -107,8 +107,8 @@ const createTrees = () => {
   return group
 }
 
-const board = (hindi, english, width, position, background) => {
-  const map = signBoard(hindi, english, background)
+const board = (hindi, english, width, position) => {
+  const map = signBoard(hindi, english)
   const mesh = new Mesh(new PlaneGeometry(width, width * 0.28), new MeshStandardMaterial({
     map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25, roughness: 0.8,
   }))
@@ -146,7 +146,7 @@ const createNightShelter = () => {
   const roof = new Mesh(new BoxGeometry(14, 0.16, 9.4), plain('#c9683e', { roughness: 0.7 }))
   roof.position.set(-50, 3.5, 22.2)
   roof.rotation.x = 0.1
-  group.add(roof, board('रैन बसेरा', 'NIGHT SHELTER', 4.4, [-50, 2.5, 26.2], '#a3470f'))
+  group.add(roof, board('रैन बसेरा', 'NIGHT SHELTER', 4.4, [-50, 2.5, 26.2]))
   return group
 }
 

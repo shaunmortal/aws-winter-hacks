@@ -4,7 +4,7 @@ Find your way inside a big hospital, by the shortest way or by the warm one, and
 
 Built for Winter Hacks (WeMakeDevs × AWS Builder Center).
 
-**Try it:** https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com
+**Try it:** https://azpjn69hoa.execute-api.ap-south-1.amazonaws.com (scroll to take the walk from the gate to the lab, or add `/?app` to go straight to the app)
 
 On 20 December 2026 this runs on Lambda, API Gateway, DynamoDB, Polly and Parameter Store. Bedrock and Transcribe are built in but not yet open on our new AWS account, so Claude and the browser stand in for them (see [Deploy to AWS](#deploy-to-aws)).
 
@@ -46,6 +46,7 @@ flowchart LR
 | Left, right, turn around | `public/directions.js` |
 | Live guidance: position, steps and turns of the phone, voice | `public/tracker.js`, `public/sensors.js`, `public/live*.js`, `public/voice.js` |
 | 3D view (Three.js) | `public/scene*.js` |
+| Landing page: the scrolled walk, its timing, fog and lamps | `public/landing.js`, `public/tour.js`, `public/scene-mood.js` |
 | API | `api/app.js` |
 | AI question and the check of its answer | `api/understand.js` |
 | AWS resources (SAM) | `template.yaml` |
@@ -86,6 +87,12 @@ New AWS accounts start with limits, so the app has a way around each one:
 - Steps and turns are worked out on the phone and are never sent anywhere.
 - Anyone can report a way as closed. Real use needs a staff login or several reports before a way is closed for everybody.
 - It gives no medical advice.
+
+## Design
+
+The look comes from the signs people already follow in Indian stations and hospitals: black on yellow. The line on the floor has two colours everywhere, on the landing page, the map, the 3D view and the cards: **orange is inside, blue is out in the cold.** The landing page is no film. It is the app's own 3D hospital and its own live guidance, walked by the scroll bar, with a wrong turn on purpose.
+
+The typeface is [Anek Devanagari and Anek Latin](https://github.com/EkType/Anek) by Ek Type, under the SIL Open Font License (`public/fonts/LICENSE.txt`). 3D runs on [Three.js](https://threejs.org) (MIT).
 
 ## AI tools used
 

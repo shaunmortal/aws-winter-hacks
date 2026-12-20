@@ -16,6 +16,7 @@ const CONTENT_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2',
 }
 
 const placeById = new Map(BUILDING.places.map((p) => [p.id, p]))
@@ -112,6 +113,7 @@ const loadFile = async (path, acceptsGzip) => {
   try {
     const body = await readFile(file)
     const headers = { 'content-type': type, 'cache-control': 'no-cache', vary: 'accept-encoding' }
+    if (type.startsWith('font/')) return { statusCode: 200, headers, isBase64Encoded: true, body: body.toString('base64') } // is packed already
     if (!acceptsGzip) return { statusCode: 200, headers, body: body.toString() }
     return {
       statusCode: 200,

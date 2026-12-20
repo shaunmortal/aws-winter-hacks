@@ -1,9 +1,9 @@
 {
   "name": "Wayfinder",
   "short_name": "Wayfinder",
-  "start_url": "/",
+  "start_url": "/?app",
   "display": "standalone",
-  "background_color": "#e8edef",
-  "theme_color": "#10353b",
+  "background_color": "#ffffff",
+  "theme_color": "#ffc31f",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

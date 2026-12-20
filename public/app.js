@@ -1,5 +1,6 @@
 import { BUILDING, closureName } from './building.js'
 import { renderGuide } from './guide.js'
+import { createLanding, renderColdBars } from './landing.js'
 import { createLive } from './live.js'
 import { commonSayings, renderLive, sayingFor } from './live-view.js'
 import { drawMap } from './map.js'
@@ -19,6 +20,9 @@ const EMERGENCY = 'emergency'
 const API_TIMEOUT_MS = 20_000
 const REPORTS_REFRESH_MS = 8_000
 const ZOOM_STEP = 1.35
+// The landing page walks this way with every lift open, whatever has been reported closed.
+const LANDING = { page: 'landing', from: 'main-gate', to: 'lab', mode: 'walk', warm: false, stepFree: false, closed: new Set() }
+const FONTS = ['700 40px Anek', '800 40px Anek']
 // `wish` is a destination that was typed before the person went on to the start field.
 const NOT_TYPING = { field: null, text: '', wish: '' }
 
@@ -27,8 +31,10 @@ const shaftIds = new Set(BUILDING.shafts.map((s) => s.id))
 const rooms = BUILDING.places.filter((p) => p.kind !== 'junction')
 const placeOrNull = (id) => (placeById.has(id) ? id : null)
 
-// A QR code on a wall opens ?at=<place>. A shared route adds &to=<place>.
+// A QR code on a wall opens ?at=<place>. A shared route adds &to=<place>. Without them the
+// landing page comes first, and ?app leaves it out.
 const params = new URLSearchParams(location.search)
+const opensApp = ['at', 'to', 'app'].some((name) => params.has(name))
 const startPlace = placeOrNull(params.get('at')) ?? 'main-gate'
 let state = {
   lang: params.get('lang') === 'en' ? 'en' : 'hi',
@@ -48,6 +54,7 @@ let state = {
   closures: [], // [{ id, at }] of everything that somebody has reported closed
   closed: new Set(), // the same ids
 }
+if (!opensApp) state = { ...state, ...LANDING }
 let recording = null
 let canTranscribe = false // whether Amazon Transcribe reads speech, the server says so
 let view3d = null
@@ -64,7 +71,8 @@ const update = (patch) => {
   state = { ...state, ...patch }
   render()
 }
-const plan = () => makePlan(BUILDING, state)
+const isLanding = () => state.page === 'landing'
+const plan = () => makePlan(BUILDING, isLanding() ? { ...state, ...LANDING } : state)
 const nextTurn = (field) => {
   turns = { ...turns, [field]: turns[field] + 1 }
   const mine = turns[field]
@@ -341,16 +349,34 @@ const live = createLive(BUILDING, {
     voice.say(sayFirst + sayingFor(part, guide, liveNames()), state.lang)
     sayFirst = ''
   },
-  onFrame: (view) => {
-    const { spot, metres, heading, bearing, path } = view
-    view3d?.setPerson({ metres, heading, bearing })
-    const floor = Math.round(spot.level)
-    if (floor !== state.floor) update({ floor })
-    miniMap.draw({ floor, path, to: state.to, nameOf, texts: t().labels })
-    miniMap.place({ ...spot, bearing })
-    renderLive(view, liveNames())
-  },
+  onFrame: (view) => showPerson(view),
 })
+
+// One position moves the 3D view, the round map and the board, so they always agree.
+const showPerson = (view) => {
+  const { spot, metres, heading, bearing, path, sway } = view
+  view3d?.setPerson({ metres, heading, bearing, sway })
+  const floor = Math.round(spot.level)
+  if (floor !== state.floor) update({ floor })
+  miniMap.draw({ floor, path, to: state.to, nameOf, texts: t().labels })
+  miniMap.place({ ...spot, bearing })
+  renderLive(view, liveNames())
+}
+
+const landing = createLanding(BUILDING, {
+  onFrame: showPerson,
+  onMode: (mode) => { if (state.mode !== mode) update({ mode }) },
+})
+
+const openApp = () => {
+  if (!isLanding()) return
+  landing.stop()
+  view3d?.setPerson(null)
+  history.replaceState(null, '', `?${new URLSearchParams({ app: '', lang: state.lang })}`)
+  update(restart({ page: 'home', to: null, mode: '3d', status: '' }))
+  window.scrollTo({ top: 0 })
+  $('home-title').focus({ preventScroll: true }) // the button that was pressed is gone
+}
 
 const stopLive = () => {
   if (!state.live) return
@@ -403,15 +429,17 @@ const renderStage = (current) => {
   const { path, steps } = current
   const isWalk = state.mode === 'walk'
   document.body.classList.toggle('is-live', state.live !== null)
+  document.body.classList.toggle('is-landing', isLanding())
   document.body.classList.toggle('is-in-cold', isWalk && Boolean(steps[state.step]?.isCold))
   const node = path.length > 1 ? nodeBeforeStep(current, state.step) : 0
   const shared = { floor: state.floor, to: state.to, path, nameOf, texts: t().labels }
   if (view3d) {
     view3d.show({
-      ...shared, mode: state.mode, lang: state.lang, from: state.from, closed: state.closed,
-      node, nextNode: path.indexOf(steps[state.step]?.placeId),
+      ...shared, mode: state.mode, lang: state.lang, from: state.from,
+      closed: isLanding() ? LANDING.closed : state.closed,
+      node, nextNode: path.indexOf(steps[state.step]?.placeId), isTour: isLanding(),
     })
-  } else {
+  } else if (!isLanding()) {
     drawMap($('map'), BUILDING, { ...shared, here: path[node] ?? state.from })
   }
   renderPreview(path, steps, node)
@@ -435,6 +463,7 @@ function render() {
   renderGuide({
     ...shared, ...current, ahead: aheadOf(current), shareLink: state.to ? shareLink() : '',
   })
+  if (isLanding()) renderColdBars(current.ways, t())
   renderStage(current)
   renderStageTools({
     ...shared, has3d: view3d !== null,
@@ -442,20 +471,36 @@ function render() {
   })
 }
 
+const isWide = matchMedia('(min-width: 64rem)')
+const panel = document.querySelector('main')
+const LANDING_TEXT = 0.3 // of the width, the walk is seen next to it
+let panelEdge = 0 // kept, because the scene asks on every frame
+new ResizeObserver(() => { panelEdge = panel.offsetLeft + panel.offsetWidth }).observe(panel)
+const leftCover = () => {
+  if (!isWide.matches) return 0
+  return isLanding() ? innerWidth * LANDING_TEXT : panelEdge
+}
+
 // The form works at once. The 3D view takes its place when it has loaded.
 const open3d = async () => {
   try {
-    const { createScene } = await import('./scene.js')
+    // Boards in the 3D world are painted once, so their letters have to be there before.
+    const [{ createScene }] = await Promise.all([
+      import('./scene.js'), ...FONTS.map((font) => document.fonts.load(font, 'अA')),
+    ])
     const stage = document.createElement('div')
     stage.className = 'stage-3d'
     $('map').append(stage)
     view3d = createScene(stage, BUILDING, {
       onPick: (id) => (shaftIds.has(id) ? update({ page: 'closures', status: '' }) : actions.goTo(id)),
       covers: ['floors', 'modes', 'legend'].map($),
+      leftCover,
     })
     $('map').replaceChildren(stage)
+    if (isLanding()) landing.start(plan().path)
   } catch (error) {
     console.warn('No 3D on this device, showing the flat map:', error)
+    openApp()
   }
   render()
 }
@@ -498,7 +543,10 @@ $('follow-up').onsubmit = (event) => {
   ask(text)
 }
 $('emergency').onclick = () => actions.goTo(EMERGENCY)
-$('lang').onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '', typing: NOT_TYPING })
+document.querySelectorAll('.lang').forEach((button) => {
+  button.onclick = () => update({ lang: state.lang === 'hi' ? 'en' : 'hi', status: '', typing: NOT_TYPING })
+})
+document.querySelectorAll('.open-app').forEach((button) => { button.onclick = openApp })
 $('resume').onclick = () => update({ page: 'guide', status: '', typing: NOT_TYPING })
 $('end').onclick = () => {
   nextTurn('to')
