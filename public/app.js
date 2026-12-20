@@ -666,11 +666,21 @@ addEventListener('keydown', (event) => {
 addEventListener('keyup', ({ key }) => { if (key === 'ArrowUp') live.setWalking(false) })
 addEventListener('blur', () => live.setWalking(false))
 // A tap that was taken is also felt, where the phone can do that. Not a finger that only scrolls a
-// list, and not the buttons on the picture: a tick there would cut off the signal for a turn.
+// list, and not during a walk: there a buzz means "turn here" or "wrong way".
 const TICK_MS = 8
 addEventListener('click', ({ target }) => {
-  if (target.closest?.('button, .button') && !target.closest('#live')) navigator.vibrate?.(TICK_MS)
-})
+  if (!state.live && target.closest?.('button:enabled, .button, .switch')) navigator.vibrate?.(TICK_MS)
+}, true) // before the button's own handler, so that "Start walking" still ticks
+// The round buttons go down with the arrow keys, so that somebody at a desk sees what a key does.
+const PAD_BUTTONS = { ArrowUp: '#pad-walk', ArrowLeft: '#pad [data-turn=left]', ArrowRight: '#pad [data-turn=right]' }
+const showPadKey = (event) => {
+  if (!PAD_BUTTONS[event.key]) return
+  const isDown = event.type === 'keydown' && isPadKey(event)
+  document.querySelector(PAD_BUTTONS[event.key]).classList.toggle('is-down', isDown)
+}
+addEventListener('keydown', showPadKey)
+addEventListener('keyup', showPadKey)
+addEventListener('blur', () => document.querySelectorAll('#pad .is-down').forEach((button) => button.classList.remove('is-down')))
 $('zoom-in').onclick = () => view3d.zoom(1 / ZOOM_STEP)
 $('zoom-out').onclick = () => view3d.zoom(ZOOM_STEP)
 $('fit').onclick = () => view3d.showAll()
