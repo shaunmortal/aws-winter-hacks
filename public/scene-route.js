@@ -6,9 +6,9 @@ import {
 } from './vendor/three.js'
 import { STOREY } from './walk-path.js'
 
-export const WARM = '#e8590c'
-export const COLD = '#1c7ed6'
-const HERE = '#15171a'
+export const WARM = '#e5641c'
+export const COLD = '#3787c4'
+const HERE = '#1f2930'
 const FLOOR_OFFSET = 0.07
 
 const ribbon = new PlaneGeometry(1, 1)

@@ -72,13 +72,13 @@ const createShapes = () => {
   const plain = (color, more = {}) => new MeshStandardMaterial({ color, roughness: 0.75, ...more })
   const steel = plain('#b9c1c4', { metalness: 0.6, roughness: 0.4 })
   const white = plain('#fbfbf8')
-  const teal = plain('#2f7f79')
+  const teal = plain('#5f8480')
   const wood = plain('#b98a5b')
   return {
     bed: [
       [standing(0.95, 0.42, 2), steel],
       [new BoxGeometry(1, 0.18, 2.05).translate(0, 0.5, 0), white],
-      [new BoxGeometry(1.04, 0.1, 1.2).translate(0, 0.57, 0.4), plain('#c9694a', { roughness: 1 })],
+      [new BoxGeometry(1.04, 0.1, 1.2).translate(0, 0.57, 0.4), plain('#b98372', { roughness: 1 })],
       [new BoxGeometry(0.6, 0.12, 0.36).translate(0, 0.65, -0.75), white],
       [standing(1.02, 0.95, 0.06).translate(0, 0, -1.04), steel],
     ],

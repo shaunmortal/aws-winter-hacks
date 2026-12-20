@@ -389,6 +389,7 @@ const live = createLive(BUILDING, {
 const showPerson = (view) => {
   const { spot, metres, heading, bearing, path, sway } = view
   view3d?.setPerson({ metres, heading, bearing, sway })
+  document.body.classList.toggle('is-in-cold', spot.type === 'outdoor')
   const floor = Math.round(spot.level)
   if (floor !== state.floor) update({ floor })
   miniMap.draw({ floor, path, to: state.to, nameOf, texts: t().labels })
@@ -468,7 +469,7 @@ const renderStage = (current) => {
   const isWalk = state.mode === 'walk'
   document.body.classList.toggle('is-live', state.live !== null)
   document.body.classList.toggle('is-landing', isLanding())
-  document.body.classList.toggle('is-in-cold', isWalk && Boolean(steps[state.step]?.isCold))
+  if (!state.live) document.body.classList.remove('is-in-cold')
   const node = path.length > 1 ? nodeBeforeStep(current, state.step) : 0
   const shared = { floor: state.floor, to: state.to, path, nameOf, texts: t().labels }
   if (view3d) {

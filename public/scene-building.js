@@ -21,7 +21,7 @@ const INNER = 0.16
 const OUTER = 0.26
 const STEPS_PER_FLIGHT = 13
 const FLOOR_COLORS = {
-  clinic: '#c3dbef', service: '#d5cdec', emergency: '#f3b9b1', warmth: '#ffd79c', room: '#e6eae8',
+  clinic: '#d3dfe6', service: '#dcd8e3', emergency: '#ecccc3', warmth: '#efdcb9', room: '#e9e9e4',
 }
 const DOOR_OPENING = { wide: 3, narrow: 1.6 }
 const LONG_BLOCKS = BLOCKS.filter((b) => b.x1 - b.x0 > 20) // all but the galleries
@@ -41,7 +41,7 @@ const createMaterials = () => {
   const cream = plain('#efe9dc')
   const lowWall = plain('#f6f3ec')
   const lowOuter = plain('#e9dfca')
-  const cap = plain('#47626a')
+  const cap = plain('#8d979a')
   return {
     corridor: textured(terrazzo(), { roughness: 0.38 }),
     ceiling: textured(ceiling(), { roughness: 1, emissive: '#fffaf0', emissiveIntensity: 0.3 }),
@@ -64,7 +64,7 @@ const createMaterials = () => {
     litWindow: new MeshBasicMaterial({ map: litWindow(), transparent: true, opacity: 0, visible: false, fog: false }),
     rooms: Object.fromEntries(Object.entries(FLOOR_COLORS).map(([kind, color]) =>
       [kind, textured(floorTiles, { color, roughness: 0.6 })])),
-    chosen: textured(floorTiles, { color: '#ff9d4d', roughness: 0.6 }),
+    chosen: textured(floorTiles, { color: '#f5ab74', roughness: 0.6 }),
   }
 }
 
@@ -193,7 +193,7 @@ const addSigns = ({ detail }, map, floor) => {
     ...map.shafts.flatMap((s) => {
       const { z0 } = spacesOn(floor).find(({ type, x0, x1, ...space }) =>
         type === s.type && s.x > x0 && s.x < x1 && space.shaft === s.id)
-      return hangingSign(s, s.x, z0 - CELL, 'black')
+      return hangingSign(s, s.x, z0 - CELL, 'dark')
     }),
   )
 }

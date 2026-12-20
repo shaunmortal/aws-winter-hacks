@@ -38,7 +38,7 @@ const createGround = () => {
   grass.position.y = -0.14
   const road = new Mesh(tiled(GROUND_SIZE, 9, 8), new MeshStandardMaterial({
     map: grain(17, {
-      base: '#6b7074', spots: ['rgba(30,34,38,0.12)', 'rgba(220,225,228,0.08)'], repeat: [1, 1],
+      base: '#878d90', spots: ['rgba(30,34,38,0.05)', 'rgba(220,225,228,0.05)'], repeat: [1, 1],
     }),
     roughness: 0.95,
   }))
@@ -128,7 +128,7 @@ const createGate = () => {
       { x: 0, y: 4.7, z: GATE_Z, scale: [11, 0.5, 1.3] },
       ...wallSpots.map((x) => ({ x, y: -0.2, z: GATE_Z, scale: [6, 1.5, 0.3] })),
     ]),
-    copies(block, plain('#2f6f69'), wallSpots.map((x) => ({ x, y: 1.3, z: GATE_Z, scale: [6, 0.14, 0.42] }))),
+    copies(block, plain('#9aa5a3'), wallSpots.map((x) => ({ x, y: 1.3, z: GATE_Z, scale: [6, 0.14, 0.42] }))),
     board('मुख्य द्वार', 'MAIN GATE', 6.4, [0, 6.1, -GATE_Z + 0.2]),
   )
   return group
@@ -158,7 +158,7 @@ const createNightShelter = () => {
       { x: -56.25, y: -0.1, z, turn: -Math.PI / 2 }, { x: -43.75, y: -0.1, z, turn: Math.PI / 2 },
     ]),
   ]))
-  const roof = new Mesh(new BoxGeometry(14, 0.16, 9.4), plain('#c9683e', { roughness: 0.7 }))
+  const roof = new Mesh(new BoxGeometry(14, 0.16, 9.4), plain('#8b9297', { roughness: 0.8 }))
   roof.position.set(-50, 3.5, 22.2)
   roof.rotation.x = 0.1
   group.add(roof, board('रैन बसेरा', 'NIGHT SHELTER', 4.4, [-50, 2.5, 26.2]))

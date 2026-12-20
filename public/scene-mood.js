@@ -6,7 +6,7 @@ import {
 } from './vendor/three.js'
 import { createRandom, glow, mist } from './scene-textures.js'
 
-const DAY = { sky: '#dde7ee', sun: '#fff0d8', sunPower: 2.5, air: '#eef5fb', airPower: 1.5, shine: 0.4 }
+const DAY = { sky: '#dfe5e6', sun: '#fff1de', sunPower: 2.1, air: '#eef3f6', airPower: 1.55, shine: 0.45 }
 const DAWN = { sky: '#56708c', sun: '#9fb9dc', sunPower: 0.5, air: '#8fb0d6', airPower: 0.75, shine: 0.14 }
 const LAMP = '#ffc46b'
 const FIRE = '#ff7a2a'

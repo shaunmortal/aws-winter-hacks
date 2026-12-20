@@ -28,7 +28,7 @@ const CAMERA_FROM = { '2d': new Vector3(0, 1, 0.01), '3d': new Vector3(-0.07, 1,
 // In the lift people turn round to the door. Slightly sideways, so the turn has a direction.
 const LIFT_DOOR = new Vector3(0.12, 0, 1).normalize()
 const FOV = { map: 32, walk: 68 }
-const FOG = { map: 0.0012, indoors: 0.004, outdoors: 0.03, dawn: 0.033 }
+const FOG = { map: 0.0014, indoors: 0.004, outdoors: 0.03, dawn: 0.033 }
 // How blue and dark the dawn of the landing page is. Inside it is warm and bright.
 const DAWN = { outdoors: 1, indoors: 0.4, map: 0 }
 const SUN_INDOORS = 0.2 // little of it comes in, and it draws ragged edges on inner walls
@@ -38,8 +38,8 @@ const LINE_BEFORE_GATE = 26 // on the landing page the line starts at the feet
 const DOOR_LIGHTS = [[0, 2, -9], [0, 2, 9.5], [0, 2, 35.5]]
 const ROUTE_WIDTH = { map: 1.15, walk: 0.5 }
 const FULL_SIZE_DISTANCE = 110 // from further away the route, the pin and the dot grow
-// The part of the picture that tabs and buttons do not cover, from -1 to 1.
-const FREE_AREA = { x: 0.86, top: 0.76, bottom: -0.82 }
+// The part of the picture that tabs and buttons do not cover: a share of the width, and pixels.
+const FREE_AREA = { x: 0.86, top: 90, bottom: 40 }
 const PADDING = { step: 11, route: 4, floor: 1, tour: 15 }
 const NEAREST_FRAME = 48 // close enough to read the door numbers, with some rooms around
 const ZOOM_LIMITS = { min: 14, max: 340 }
@@ -127,6 +127,7 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
   const { scene, building, outdoors, route, cabin, mood } = createWorld(renderer, map)
   const labels = createLabels(container, { onPick, covers })
   const camera = new PerspectiveCamera(FOV.map, 1, 0.1, 700)
+  mood.set({ amount: 0, sunshine: 1, time: 0, camera }) // a preview may be drawn before the first frame
   const controls = new OrbitControls(camera, renderer.domElement)
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   Object.assign(controls, {
@@ -193,13 +194,14 @@ export const createScene = (container, map, { onPick, covers, leftCover }) => {
     const probe = new PerspectiveCamera(FOV.map, camera.aspect, 0.1, 700)
     const covered = leftCover() / container.clientWidth
     lens(probe, leftCover())
+    const edge = (pixels) => 1 - (2 * pixels) / container.clientHeight
     const fits = (distance) => {
       probe.position.copy(lookAt).addScaledVector(from, distance)
       probe.lookAt(lookAt)
       probe.updateMatrixWorld()
       return corners.every((corner) => {
         const { x, y } = corner.clone().project(probe)
-        return Math.abs(x - covered) < FREE_AREA.x * (1 - covered) && y < FREE_AREA.top && y > FREE_AREA.bottom
+        return Math.abs(x - covered) < FREE_AREA.x * (1 - covered) && y < edge(FREE_AREA.top) && y > -edge(FREE_AREA.bottom)
       })
     }
     let distance = NEAREST_FRAME

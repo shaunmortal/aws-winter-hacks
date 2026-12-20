@@ -4,11 +4,22 @@ import { minutesFor } from './plan.js'
 
 const ICONS = 'icons.svg'
 
+const wayBar = ({ metres, outdoorMetres }) => {
+  const bar = create('span', { className: 'way-bar' })
+  bar.append(...[['', metres - outdoorMetres], ['is-cold', outdoorMetres]].filter(([, length]) => length > 0)
+    .map(([className, length]) => {
+      const part = create('i', { className })
+      part.style.flexGrow = length
+      return part
+    }))
+  return bar
+}
+
 const wayCard = ({ name, route, kind, isChosen, t, onPick }) => {
   const card = create('button', { type: 'button', className: `way-card way-${kind}`, onclick: onPick },
     create('b', { textContent: name }),
     create('strong', { textContent: t.distance(route.metres, minutesFor(route.metres)) }),
-    create('small', { textContent: t.cold(route.outdoorMetres) }))
+    create('small', { textContent: t.cold(route.outdoorMetres) }), wayBar(route))
   card.setAttribute('aria-pressed', String(isChosen))
   return card
 }

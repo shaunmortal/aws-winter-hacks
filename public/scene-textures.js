@@ -91,8 +91,8 @@ const paintWall = (c, w, h) => {
   const random = createRandom(11)
   const dado = h - 1.35 * WALL.metre
   fill(c, '#f3eee2', 0, 0, w, h)
-  fill(c, '#86aea4', 0, dado, w, h - dado)
-  fill(c, '#4f7b72', 0, dado - 4, w, 7)
+  fill(c, '#a9beb6', 0, dado, w, h - dado)
+  fill(c, '#7b968e', 0, dado - 4, w, 7)
   fill(c, '#54504a', 0, h - 18, w, 18)
   for (let i = 0; i < 24; i += 1) {
     softSpot(c, random() * w, random() * h, 40 + random() * 80, 'rgba(90, 75, 50, 0.035)')
@@ -135,7 +135,7 @@ export const facade = () => paint(WALL.width, WALL.height, (c, w, h) => {
     const x = WINDOW.left + random() * (WINDOW.right - WINDOW.left)
     fill(c, 'rgba(84, 74, 60, 0.07)', x, WINDOW.bottom, 2 + random() * 6, 40 + random() * 90)
   }
-  fill(c, '#2f6f69', 0, 0, w, 40)
+  fill(c, '#7f9592', 0, 0, w, 40)
   fill(c, 'rgba(30, 30, 26, 0.16)', 0, 40, w, 8)
   fill(c, '#b7ab95', 0, h - 46, w, 46)
   paintWindow(c, ['#3d5a69', '#8fb3c4', '#4b6877', '#2f4753'], '#f6f3ec')
@@ -166,11 +166,11 @@ export const wood = () => paint(256, 512, (c, w, h) => {
 /** Winter grass, pale with frost, about 12 m across. */
 export const lawn = (repeat) => paint(1024, 1024, (c, w, h) => {
   const random = createRandom(17)
-  fill(c, '#9db187', 0, 0, w, h)
+  fill(c, '#b4b9a6', 0, 0, w, h)
   patches(c, w, h, {
-    count: 60, size: 210, random, colors: ['rgba(120, 144, 98, 0.1)', 'rgba(226, 236, 232, 0.1)'],
+    count: 60, size: 210, random, colors: ['rgba(140, 146, 118, 0.05)', 'rgba(232, 238, 236, 0.07)'],
   })
-  const blades = ['#8ba374', '#a9bb92', '#95ab7d', '#b7c6a3', '#dde6de']
+  const blades = ['#a5ab94', '#bcc1af', '#adb39e', '#c8ccbe', '#e0e5df']
   c.lineWidth = 1.5
   for (let i = 0; i < 26000; i += 1) {
     const [x, y] = [random() * w, random() * h]
@@ -210,7 +210,7 @@ export const paving = (repeat) => paint(512, 512, (c, w, h) => {
 /** A handful of leaves on a clear background. */
 export const leaves = () => paint(256, 256, (c, w) => {
   const random = createRandom(67)
-  const greens = ['#4d6b34', '#5f7f3f', '#3f5a2c', '#76924c', '#8aa35c']
+  const greens = ['#4c5a3a', '#5c6a46', '#414e33', '#6d7a55', '#838c68']
   for (let i = 0; i < 130; i += 1) {
     const [angle, reach] = [random() * Math.PI * 2, Math.sqrt(random()) * w * 0.42]
     c.fillStyle = greens[Math.floor(random() * greens.length)]
@@ -228,16 +228,12 @@ const fitText = (c, text, { x, y, size, weight, maxWidth }) => {
   c.fillText(text, x, y)
 }
 
-/** A hospital board in Hindi and English. */
-const SIGN = { yellow: ['#ffc31f', '#15171a'], black: ['#1b1e22', '#ffc31f'], red: ['#c4201b', '#fff'] }
+const SIGN = { white: ['#f7f6f2', '#26343b'], dark: ['#2f4249', '#ffffff'], red: ['#a83a31', '#ffffff'] }
 
-/** Black on yellow, like the boards at an Indian railway station. */
-export const signBoard = (hindi, english, kind = 'yellow') => paint(1024, 288, (c, w, h) => {
+/** A hospital board in Hindi and English, dark on white unless it says otherwise. */
+export const signBoard = (hindi, english, kind = 'white') => paint(1024, 288, (c, w, h) => {
   const [background, ink] = SIGN[kind]
   fill(c, background, 0, 0, w, h)
-  c.strokeStyle = ink
-  c.lineWidth = 7
-  c.strokeRect(16, 16, w - 32, h - 32)
   c.fillStyle = ink
   c.textAlign = 'center'
   c.textBaseline = 'middle'
@@ -251,7 +247,7 @@ const PLATES = { columns: 16, rows: 32 }
 export const numberPlates = (numbers) => {
   const texture = paint(2048, 2048, (c, w, h) => {
     const [width, height] = [w / PLATES.columns, h / PLATES.rows]
-    fill(c, SIGN.black[0], 0, 0, w, h)
+    fill(c, SIGN.dark[0], 0, 0, w, h)
     c.fillStyle = '#fff'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
