@@ -123,7 +123,7 @@ We read their documents and parts of their code, and did not test them side by s
 
 ## Design
 
-The screens are quiet on purpose, so that the way is the only thing with a strong colour. The line on the floor has two colours everywhere, on the landing page, the map, the 3D view and the cards: **orange is inside, blue is out in the cold.** The landing page is no film. It is the app's own 3D hospital and its own live guidance, walked by the scroll bar, with a wrong turn on purpose.
+The screens are quiet on purpose, so that the way is the only thing with a strong colour. Everything is made of one soft surface with the light from the top left: what you can press stands out of it and goes in under the finger, and fields and the way you chose are pressed in. The line on the floor has two colours everywhere, on the landing page, the map, the 3D view and the cards: **orange is inside, blue is out in the cold.** The landing page is no film. It is the app's own 3D hospital and its own live guidance, walked by the scroll bar, with a wrong turn on purpose.
 
 The typeface is [Anek Devanagari and Anek Latin](https://github.com/EkType/Anek) by Ek Type, under the SIL Open Font License (`public/fonts/LICENSE.txt`). 3D runs on [Three.js](https://threejs.org) (MIT).
 

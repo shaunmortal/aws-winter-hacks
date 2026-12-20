@@ -665,6 +665,11 @@ addEventListener('keydown', (event) => {
 })
 addEventListener('keyup', ({ key }) => { if (key === 'ArrowUp') live.setWalking(false) })
 addEventListener('blur', () => live.setWalking(false))
+// A button that goes in under the finger is also felt, where the phone can do that.
+const TICK_MS = 8
+addEventListener('pointerdown', ({ target, pointerType }) => {
+  if (pointerType === 'touch' && target.closest?.('button:enabled, .button')) navigator.vibrate?.(TICK_MS)
+})
 $('zoom-in').onclick = () => view3d.zoom(1 / ZOOM_STEP)
 $('zoom-out').onclick = () => view3d.zoom(ZOOM_STEP)
 $('fit').onclick = () => view3d.showAll()
