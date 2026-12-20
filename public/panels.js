@@ -1,4 +1,5 @@
 // Draws the menu, the pages and the map tools from the state of the app. The guide is in guide.js.
+import { groupBy } from './group.js'
 export const $ = (id) => document.getElementById(id)
 const PAGES = ['home', 'places', 'closures', 'warmth', 'guide']
 const MAX_MATCHES = { home: 6, places: 40 }
@@ -70,7 +71,7 @@ const renderPlaces = ({ state, t, nameOf, rooms, search, metresTo, actions }) =>
   $('all-places').hidden = isFiltering
   if (listedIn === state.lang) return
   listedIn = state.lang
-  const groups = Map.groupBy(rooms.filter((p) => p.number), (p) => `${p.block}${p.floor}`)
+  const groups = groupBy(rooms.filter((p) => p.number), (p) => `${p.block}${p.floor}`)
   $('all-places').replaceChildren(...[...groups.values()].map((found) => create('details', {},
     create('summary', { textContent: t.block(found[0].block, t.floors[found[0].floor], found.length) }),
     create('div', { className: 'places' },

@@ -11,6 +11,7 @@ import {
   ceiling, createRandom, facade, grain, hospitalWall, litWindow, numberPlates, signBoard, terrazzo, tiles, windowWall, wood,
 } from './scene-textures.js'
 import { LIFT_DEPTH, STAIRS, STOREY } from './walk-path.js'
+import { groupBy } from './group.js'
 
 export const LOW_WALL = 1.4 // walls are cut here when a floor is open to look inside
 const WALL_HEIGHT = STOREY - 0.02
@@ -121,7 +122,7 @@ const addFloors = (group, materials, spaces, kindOf) => {
   const tile = new PlaneGeometry(CELL, CELL).rotateX(-Math.PI / 2)
   const centres = (found) => found.flatMap(cellsOf)
     .map(({ x, z }) => ({ x: x + CELL / 2, y: 0.01, z: z + CELL / 2 }))
-  const rooms = Map.groupBy(spaces.filter((s) => s.type === 'room'), (s) => kindOf(s.place))
+  const rooms = groupBy(spaces.filter((s) => s.type === 'room'), (s) => kindOf(s.place))
   group.add(
     copies(tile, materials.corridor, centres(spaces.filter((s) => s.type === 'corridor'))),
     ...[...rooms].map(([kind, found]) => copies(tile, materials.rooms[kind], centres(found))),

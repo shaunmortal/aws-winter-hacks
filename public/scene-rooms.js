@@ -4,6 +4,7 @@ import {
   BoxGeometry, CylinderGeometry, Group, MeshStandardMaterial, TorusGeometry,
 } from './vendor/three.js'
 import { copies, standing } from './scene-shapes.js'
+import { groupBy } from './group.js'
 
 const BACK = Math.PI
 
@@ -118,7 +119,7 @@ export const createFurniture = (rooms) => {
     })
   })
   const group = new Group()
-  const byKind = Map.groupBy(items, (item) => item.kind)
+  const byKind = groupBy(items, (item) => item.kind)
   Object.entries(createShapes()).forEach(([kind, parts]) => {
     const found = byKind.get(kind)
     if (found) parts.forEach(([geometry, material]) => group.add(copies(geometry, material, found)))
