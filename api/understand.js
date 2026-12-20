@@ -92,6 +92,18 @@ const describeDistances = ({ from, to, stepFree = false, closed = [] }) => {
 
 const FROM_FIELD = 'They typed this as the place where they are now, so it belongs in "from":'
 
+/** Asks `first` and, when that fails, `backup`, which gives null when it is not set up. */
+export const withBackup = (first, backup) => async (question) => {
+  try {
+    return await first(question)
+  } catch (error) {
+    const answer = await backup(question)
+    if (!answer) throw error
+    console.warn('Answered by the backup:', error.message)
+    return answer
+  }
+}
+
 /** The part of the question that changes from visitor to visitor. */
 export const describeQuestion = ({ task, text: message, lang, from, to, stepFree, onRoute = [], closed = [] }) => [
   from && `The visitor is at: ${from.name} (${from.id})`,

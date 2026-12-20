@@ -12,8 +12,10 @@
     "test": "node --test test/*.test.js",
     "vendor": "esbuild scripts/three-entry.js --bundle --minify --format=esm --legal-comments=eof --outfile=public/vendor/three.js"
   },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0"
+  },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
     "esbuild": "^0.28.2",
     "three": "^0.187.0"
   }

@@ -1,5 +1,5 @@
 // Local version without AWS: npm run dev. Claude answers with the key from .env, reports are kept
-// in memory. Voice needs AWS and falls back to what the phone can do.
+// in memory. Speech in and out is left to the browser.
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { parseEnv } from 'node:util'
@@ -20,7 +20,6 @@ const understand = async (question) => {
 
 const handle = createApp({
   understand,
-  transcribe: noAws,
   speak: noAws,
   saveReport: async (id) => { reports.set(id, Date.now()) },
   removeReport: async (id) => { reports.delete(id) },

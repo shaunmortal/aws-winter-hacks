@@ -30,6 +30,7 @@ flowchart LR
   Fn --> Transcribe["Amazon Transcribe: speech to text"]
   Fn --> Polly["Amazon Polly: reads steps aloud"]
   Fn --> Dynamo["Amazon DynamoDB: closed lifts and ways"]
+  Fn -. "while Bedrock does not answer" .-> Claude["Claude API, key in AWS Parameter Store"]
 ```
 
 | Part | Where |
@@ -56,13 +57,18 @@ npm run dev            # http://localhost:4173
 npm test
 ```
 
-The local version needs no AWS account. Claude reads messages and photos in place of Bedrock, and reports are kept in memory. Without a key the app still finds places and routes. Speech input needs AWS; reading aloud falls back to the voice of the device.
+The local version needs no AWS account. Claude reads messages and photos in place of Bedrock, and reports are kept in memory. Without a key the app still finds places and routes. Speech in and out is left to the browser.
 
 ## Deploy to AWS
 
 ```sh
-sam build && sam deploy --guided --region ap-south-1
+sam build && sam deploy   # settings are in samconfig.toml
 ```
+
+New AWS accounts can have two services closed, so each has a stand-in:
+
+- **Bedrock** can start with a limit of 0 until AWS Support raises it. Store an Anthropic API key as a SecureString named `wayfinder-claude-key` in AWS Systems Manager Parameter Store, and Claude answers whenever Bedrock does not. Without it, the phone finds places by its own search.
+- **Transcribe** is not part of the Free plan. `UseTranscribe=false` lets the browser read speech, which may send the audio to the maker of the browser. On a paid plan, set it to `true`.
 
 ## Limits
 

@@ -37,6 +37,25 @@ export const photoToJpeg = async (file) => {
   return toBase64(jpeg)
 }
 
+const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition
+export const canRecognize = Boolean(Recognition)
+
+/** Lets the browser itself read speech. Returns stop() and a promise of the text. */
+export const startRecognition = (lang) => {
+  const recognition = new Recognition()
+  recognition.lang = lang === 'en' ? 'en-IN' : 'hi-IN'
+  const text = new Promise((resolve, reject) => {
+    let heard = ''
+    recognition.onresult = ({ results }) => {
+      heard = Array.from(results, ([best]) => best.transcript).join(' ').trim()
+    }
+    recognition.onerror = ({ error }) => (error === 'no-speech' ? resolve('') : reject(new Error(error)))
+    recognition.onend = () => resolve(heard)
+  })
+  recognition.start()
+  return { stop: () => recognition.stop(), text }
+}
+
 /** Starts the microphone. Returns stop() and a promise of base64 PCM audio. */
 export const startRecording = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true })

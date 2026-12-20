@@ -2,7 +2,7 @@ import { BUILDING, closureName } from './building.js'
 import { renderGuide } from './guide.js'
 import { drawMap } from './map.js'
 import { readMessage } from './message.js'
-import { photoToJpeg, startRecording } from './media.js'
+import { canRecognize, photoToJpeg, startRecognition, startRecording } from './media.js'
 import { $, renderPages, renderStageTools, renderText } from './panels.js'
 import { distancesFrom, makePlan, nodeBeforeStep } from './plan.js'
 import { closuresOn } from './route.js'
@@ -42,6 +42,7 @@ let state = {
   closed: new Set(), // the same ids
 }
 let recording = null
+let canTranscribe = false // whether Amazon Transcribe reads speech, the server says so
 let view3d = null
 let previewShown = ''
 let unsent = [] // reports made without internet
@@ -134,7 +135,8 @@ const syncReports = async () => {
       await api('reports', one)
       unsent = unsent.filter((other) => other !== one)
     }
-    const { closed } = await api('reports')
+    const { closed, ...server } = await api('reports')
+    canTranscribe = server.canTranscribe
     const isNews = JSON.stringify(closed) !== JSON.stringify(state.closures)
     if (isNews && countBefore === reportCount) applyClosures(closed)
   } catch (error) {
@@ -256,20 +258,32 @@ const readPhoto = async (file, task) => {
   }
 }
 
+// Amazon Transcribe reads speech where the AWS account has it, else the browser does.
+const startListening = async () => {
+  if (!canTranscribe && canRecognize) return startRecognition(state.lang)
+  const { stop, audio } = await startRecording()
+  const read = async () => {
+    const pcm = await audio
+    update({ status: t().thinking })
+    return (await api('listen', { audio: pcm, lang: state.lang })).text
+  }
+  return { stop, text: read() }
+}
+
+const MIC_REFUSED = ['not-allowed', 'audio-capture']
+
 const toggleMic = async () => {
   if (recording) return recording.stop()
   try {
-    recording = await startRecording()
+    recording = await startListening()
   } catch (error) {
     console.warn('Microphone:', error.message)
     return update({ status: t().noMic })
   }
   update({ status: t().listening })
   try {
-    const audio = await recording.audio
+    const text = await recording.text
     recording = null
-    update({ status: t().thinking })
-    const { text } = await api('listen', { audio, lang: state.lang })
     if (!text) return update({ status: t().notFound })
     if (state.page === 'guide') $('message').value = text
     else {
@@ -280,7 +294,7 @@ const toggleMic = async () => {
   } catch (error) {
     recording = null
     console.warn('Speech could not be read:', error.message)
-    update({ status: t().failed })
+    update({ status: MIC_REFUSED.includes(error.message) ? t().noMic : t().failed })
   }
 }
 

@@ -6,6 +6,16 @@ Parameters:
   ModelId:
     Type: String
     Default: global.amazon.nova-2-lite-v1:0
+  UseTranscribe:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Set to false on the AWS Free plan, which has no Transcribe. The browser then reads speech.
+  ClaudeKeyName:
+    Type: String
+    AllowedPattern: '[a-zA-Z0-9_.-]+'
+    Default: wayfinder-claude-key
+    Description: Parameter Store name of an Anthropic API key (SecureString), the backup for Bedrock. May be missing.
 
 Resources:
   Reports:
@@ -30,7 +40,7 @@ Resources:
         ThrottlingBurstLimit: 100
       # These call AI services, so a flood of them must not use up the budget or the other routes.
       RouteSettings:
-        POST /api/ask: &aiLimit { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 10 }
+        POST /api/ask: &aiLimit { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 10 }
         POST /api/photo: *aiLimit
         POST /api/listen: *aiLimit
         POST /api/speak: *aiLimit
@@ -48,6 +58,8 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Reports
           MODEL_ID: !Ref ModelId
+          CLAUDE_KEY_NAME: !Ref ClaudeKeyName
+          USE_TRANSCRIBE: !Ref UseTranscribe
       Policies:
         - Statement:
             - Effect: Allow
@@ -58,6 +70,9 @@ Resources:
               Resource:
                 - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-*
                 - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*.amazon.nova-*
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ClaudeKeyName}
             # These two actions do not support resource-level permissions.
             - Effect: Allow
               Action: [polly:SynthesizeSpeech, transcribe:StartStreamTranscription]

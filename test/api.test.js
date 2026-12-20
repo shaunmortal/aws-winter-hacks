@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib'
 import { createApp } from '../api/app.js'
 import { claudeRequest, readClaude } from '../api/claude.js'
 import {
-  bedrockRequest, checkAnswer, describeQuestion, readBedrock, SYSTEM_PROMPT,
+  bedrockRequest, checkAnswer, describeQuestion, readBedrock, SYSTEM_PROMPT, withBackup,
 } from '../api/understand.js'
 
 const fakeAws = (overrides = {}) => ({
@@ -95,6 +95,14 @@ test('Bedrock and Claude get the same question and give the same answer', () => 
   assert.deepEqual([claude.closed, claude.stepFree], [['lift-a1'], true])
 })
 
+test('the backup answers only when the first one fails', async () => {
+  const fails = async () => { throw new Error('Operation not allowed') }
+  const says = (reply) => async () => ({ reply })
+  assert.deepEqual(await withBackup(says('bedrock'), fails)({}), { reply: 'bedrock' })
+  assert.deepEqual(await withBackup(fails, says('claude'))({}), { reply: 'claude' })
+  await assert.rejects(withBackup(fails, async () => null)({}), /Operation not allowed/)
+})
+
 test('an answer that Claude refused or did not finish is an error', () => {
   assert.throws(() => readClaude({ stop_reason: 'refusal', content: [] }, {}), /refusal/)
   assert.throws(() => readClaude({ stop_reason: 'max_tokens', content: [] }, {}), /max_tokens/)
@@ -125,6 +133,15 @@ test('a lift, stairs or a corridor can be reported closed and open again', async
 test('everybody gets the list of what is closed', async () => {
   const { body } = await call('GET', '/api/reports')
   assert.deepEqual(body.data.closed, [{ id: 'lift-a1', at: 1 }])
+})
+
+test('the phone is told whether speech can be sent to Transcribe', async () => {
+  const listen = { audio: 'AAAA', lang: 'hi' }
+  const without = fakeAws({ transcribe: undefined })
+  assert.equal((await call('GET', '/api/reports')).body.data.canTranscribe, true)
+  assert.equal((await call('GET', '/api/reports', undefined, without)).body.data.canTranscribe, false)
+  assert.equal((await call('POST', '/api/listen', listen)).body.data.text, 'खून चाहिए')
+  assert.equal((await call('POST', '/api/listen', listen, without)).status, 400)
 })
 
 test('an AWS failure gives a plain error without internal details', async () => {

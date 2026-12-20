@@ -1,4 +1,4 @@
-// Asks Claude directly, for running the app without an AWS account (npm run dev).
+// Asks Claude directly: in the local version, and on AWS while Bedrock does not answer.
 import Anthropic from '@anthropic-ai/sdk'
 import { ANSWER_SCHEMA, checkAnswer, describeQuestion, SYSTEM_PROMPT } from './understand.js'
 

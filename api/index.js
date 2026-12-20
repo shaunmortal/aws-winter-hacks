@@ -4,15 +4,18 @@ import {
   DeleteItemCommand, DynamoDBClient, PutItemCommand, ScanCommand,
 } from '@aws-sdk/client-dynamodb'
 import { PollyClient, SynthesizeSpeechCommand } from '@aws-sdk/client-polly'
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
 import {
   StartStreamTranscriptionCommand,
   TranscribeStreamingClient,
 } from '@aws-sdk/client-transcribe-streaming'
 import { createApp } from './app.js'
-import { bedrockRequest, readBedrock } from './understand.js'
+import { bedrockRequest, readBedrock, withBackup } from './understand.js'
 
-const { MODEL_ID, TABLE_NAME } = process.env
-if (!MODEL_ID || !TABLE_NAME) throw new Error('MODEL_ID and TABLE_NAME must be set')
+const { CLAUDE_KEY_NAME, MODEL_ID, TABLE_NAME, USE_TRANSCRIBE } = process.env
+if (!CLAUDE_KEY_NAME || !MODEL_ID || !TABLE_NAME) {
+  throw new Error('CLAUDE_KEY_NAME, MODEL_ID and TABLE_NAME must be set')
+}
 
 const LANGUAGE_CODES = { hi: 'hi-IN', en: 'en-IN' }
 const SAMPLE_RATE = 16_000
@@ -22,6 +25,7 @@ const REPORT_LIFETIME_SECONDS = 4 * 60 * 60
 const bedrock = new BedrockRuntimeClient()
 const dynamo = new DynamoDBClient()
 const polly = new PollyClient()
+const ssm = new SSMClient()
 const transcriber = new TranscribeStreamingClient()
 
 const nowSeconds = () => Math.floor(Date.now() / 1000)
@@ -32,8 +36,28 @@ async function* audioEvents(pcm) {
   }
 }
 
-const understand = async (question) =>
+const askBedrock = async (question) =>
   readBedrock(await bedrock.send(new ConverseCommand(bedrockRequest(question, MODEL_ID))), question)
+
+// Kept after the first read. Until somebody stores a key, every question looks again.
+let claudeKey = null
+const readClaudeKey = async () => {
+  try {
+    const { Parameter } = await ssm.send(new GetParameterCommand({ Name: CLAUDE_KEY_NAME, WithDecryption: true }))
+    return Parameter.Value.trim()
+  } catch (error) {
+    if (error.name === 'ParameterNotFound') return null
+    throw error
+  }
+}
+
+// New AWS accounts start with a Bedrock limit of 0, until AWS Support raises it.
+const askBackup = async (question) => {
+  claudeKey ??= await readClaudeKey()
+  if (!claudeKey) return null
+  const { askClaude } = await import('./claude.js') // only loaded when it is needed
+  return askClaude(question, claudeKey)
+}
 
 const transcribe = async ({ pcm, lang }) => {
   const response = await transcriber.send(new StartStreamTranscriptionCommand({
@@ -82,5 +106,7 @@ const listReports = async () => {
 }
 
 export const handler = createApp({
-  understand, transcribe, speak, saveReport, removeReport, listReports,
+  understand: withBackup(askBedrock, askBackup),
+  transcribe: USE_TRANSCRIBE === 'true' ? transcribe : undefined,
+  speak, saveReport, removeReport, listReports,
 })

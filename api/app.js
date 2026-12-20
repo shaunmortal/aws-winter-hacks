@@ -74,16 +74,17 @@ const createRoutes = (aws) => ({
     image: requireBase64(body.image, 'image', MAX_IMAGE_BASE64),
     lang: language(body),
   }),
-  'POST /api/listen': async (body) => ({
-    text: await aws.transcribe({
-      pcm: requireBase64(body.audio, 'audio', MAX_AUDIO_BASE64),
-      lang: language(body),
-    }),
-  }),
+  'POST /api/listen': async (body) => {
+    if (!aws.transcribe) throw new BadRequest('Speech is not read here')
+    const pcm = requireBase64(body.audio, 'audio', MAX_AUDIO_BASE64)
+    return { text: await aws.transcribe({ pcm, lang: language(body) }) }
+  },
   'POST /api/speak': async (body) => ({
     mp3: await aws.speak({ text: requireText(body.text, 'text'), lang: language(body) }),
   }),
-  'GET /api/reports': async () => ({ closed: await aws.listReports() }),
+  'GET /api/reports': async () => ({
+    closed: await aws.listReports(), canTranscribe: Boolean(aws.transcribe),
+  }),
   // ponytail: anyone can report and reports expire by themselves, add staff login for real use
   'POST /api/reports': async ({ id, isClosed }) => {
     if (!closable.has(id)) throw new BadRequest('No such lift, stairs or way on the map')
