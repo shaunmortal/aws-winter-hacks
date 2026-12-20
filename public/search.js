@@ -3,12 +3,15 @@ const EXACT_SCORE = 1000
 const PHRASE_SCORE = 100
 const PREFIX_SCORE = 10
 const INSIDE_SCORE = 5
+const WORD_SCORE = 1 // per word of a name, only used when nothing matches better
 const MIN_PREFIX_LENGTH = 2
+const MIN_WORD_LENGTH = 4
 
 const CLOSED_WORDS = /\b(band|bandh|kharab|closed|broken|blocked|not working|out of order)\b|बंद|ख़राब|खराब/
 const OPEN_WORDS = /\b(chalu|chaalu|khul|khula|khuli|open|working|fixed)\b|चालू|खुल/
 const SHAFT_WORDS = { lift: /\b(lift|elevator)\b|लिफ्ट/, stairs: /\b(stairs|staircase|seedhi|sidhi|seedhiyan)\b|सीढ़|सीढ़/ }
 const AHEAD_WORDS = /\b(raasta|rasta|corridor|galiyara|way|path)\b|रास्ता|गलियारा/
+const GOING_WORDS = /\b(jana|jaana|jaunga|jaungi|go|going)\b|जाना|जाऊं/
 const NO_STAIRS_WORDS = /\b(wheelchair|wheel chair|stretcher)\b|व्हीलचेयर|स्ट्रेचर/
 
 // Keeps letters, vowel signs (needed for Hindi) and digits. "A 012" and "A-012" become "a012".
@@ -26,6 +29,11 @@ const scoreTerm = (query, term) => {
   return term.includes(` ${query}`) ? INSIDE_SCORE : 0
 }
 
+const scoreWords = (query, terms) => {
+  const words = new Set(terms.flatMap((term) => term.split(' ')))
+  return query.split(' ').filter((word) => word.length >= MIN_WORD_LENGTH && words.has(word)).length * WORD_SCORE
+}
+
 const termsOf = ({ name, hi, number, aliases }) =>
   [name, hi, ...(number ? [number] : []), ...aliases].map(normalise)
 
@@ -36,10 +44,10 @@ export const isNameOf = (text, place) => termsOf(place).some((term) => term.star
 export function searchPlaces(text, places, metresTo = () => 0) {
   const query = normalise(text)
   if (!query) return []
-  return places
-    .filter((place) => place.kind !== 'junction')
-    .map((place) => ({ place, score: Math.max(...termsOf(place).map((term) => scoreTerm(query, term))) }))
-    .filter(({ score }) => score > 0)
+  const rooms = places.filter((place) => place.kind !== 'junction').map((place) => ({ place, terms: termsOf(place) }))
+  const scoredBy = (score) => rooms.map(({ place, terms }) => ({ place, score: score(terms) })).filter((r) => r.score > 0)
+  const matches = scoredBy((terms) => Math.max(...terms.map((term) => scoreTerm(query, term))))
+  return (matches.length > 0 ? matches : scoredBy((terms) => scoreWords(query, terms)))
     .sort((a, b) => b.score - a.score || metresTo(a.place.id) - metresTo(b.place.id))
     .map(({ place }) => place)
 }
@@ -58,6 +66,7 @@ const shaftIn = (query, shafts, onRoute) => {
 
 /**
  * Reads a message like the AI does, with fixed rules: { from, to, stepFree, closed, opened }.
+ * `isUnclear` means that something is closed, but not which lift or stairs.
  * `onRoute` are the ids of everything on the current way that can be closed, next one first.
  */
 export function readMessage(text, { places, shafts, onRoute, metresTo }) {
@@ -67,10 +76,12 @@ export function readMessage(text, { places, shafts, onRoute, metresTo }) {
   if (isClosed || OPEN_WORDS.test(query)) {
     const found = shaftIn(query, shafts, onRoute)?.id ?? (AHEAD_WORDS.test(query) ? onRoute[0] : undefined)
     if (found) return { ...nothing, [isClosed ? 'closed' : 'opened']: [found] }
+    if (Object.values(SHAFT_WORDS).some((words) => words.test(query))) return { ...nothing, isUnclear: true }
   }
   const find = (part) => searchPlaces(part, places, metresTo)[0]?.id ?? null
   const trip = splitTrip(text)
   const [from, to] = trip ? trip.map(find) : [null, null]
   const stepFree = NO_STAIRS_WORDS.test(query) ? true : null
-  return from && to ? { ...nothing, from, to, stepFree } : { ...nothing, to: find(text), stepFree }
+  const isTrip = from && (to || GOING_WORDS.test(query))
+  return isTrip ? { ...nothing, from, to, stepFree } : { ...nothing, to: find(text), stepFree }
 }

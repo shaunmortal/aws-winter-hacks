@@ -167,8 +167,9 @@ const ask = async (text) => {
     const found = readMessage(text, {
       places: rooms, shafts: BUILDING.shafts, onRoute, metresTo: distancesFrom(BUILDING, state),
     })
-    const isFound = found.from || found.to || found.stepFree || found.closed.length + found.opened.length > 0
-    answer = { ...found, reply: isFound ? t().offline : '' }
+    if (found.isUnclear) return update({ page: 'closures', status: t().whichOne })
+    const isFound = found.to || found.stepFree || found.closed.length + found.opened.length > 0
+    answer = { ...found, reply: isFound ? t().offline : t().notFound }
   }
   await applyAnswer(answer)
 }

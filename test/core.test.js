@@ -182,3 +182,25 @@ test('without internet, a closed lift is understood by name or from the way', ()
   assert.deepEqual(read('aage rasta band hai', onRoute).closed, ['a0:-5|reception'])
   assert.deepEqual(read('lift a1 chalu ho gayi').opened, ['lift-a1'])
 })
+
+test('without internet, one clear word of a name is enough', () => {
+  const trip = read('reception se maternity jana hai')
+  assert.deepEqual([trip.from, trip.to], ['reception', 'maternity'])
+})
+
+test('without internet, the start is never taken for the destination', () => {
+  const trip = read('reception se pizza hut jana hai')
+  assert.deepEqual([trip.from, trip.to], ['reception', null])
+  assert.equal(read('bukhar se pareshan hu').to, 'medicine-ward')
+})
+
+test('without internet, a closed lift that is not on the way has to be picked from the list', () => {
+  assert.ok(read('lift band hai').isUnclear)
+  assert.ok(!read('lift b2 band hai').isUnclear)
+})
+
+test('words of a name only count when nothing matches better', () => {
+  const found = searchPlaces('blood bank', BUILDING.places)
+  assert.equal(found[0].id, 'blood-bank')
+  assert.ok(found.every((p) => !['burn-ward', 'child-ward'].includes(p.id)))
+})
