@@ -177,6 +177,16 @@ export const edgeOf = ({ line: { path, walk }, metres }) => {
   return { at: path[first], next: path[first + 1], metres: metres - walk.metresToNode(first) }
 }
 
+/** Somebody has said where they stand, `id` is the spot in the corridor. If it is not on their way,
+ *  they have an `exit` there, and need a new way. */
+export const putAt = (me, id) => {
+  const { line, from, counted } = me
+  const node = line.path.indexOf(id)
+  if (node === -1) return { ...me, exit: { at: id, next: null, metres: 0 } }
+  const there = standAt(line, line.walk.metresToNode(node))
+  return { ...there, lesson: { real: there.metres - from, counted } }
+}
+
 /** The same spot on a new line. */
 export const moveTo = (line, { at, next, metres }) => {
   const [a, b] = line.path

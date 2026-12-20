@@ -36,7 +36,7 @@ How this was measured, more cases from Indian hospitals, and the limits: [benchm
 - **A closed lift is reported once.** Anyone can mark a lift, stairs or corridor as closed. Everybody on that way gets another one within seconds, with the extra distance. A report goes away after 4 hours, or when somebody says the lift works again.
 - **Follow-ups in your own words.** "lift band hai yaar", "mummy cannot climb stairs" or "now take me to the pharmacy" change the way you are on.
 - **Photos.** A photo of the slip sets the destination. A photo of a sign sets where you are.
-- **Live guidance, like a car navigation for corridors.** The phone counts your steps and feels your turns. It says "in 10 m turn left", shows the corridor in 3D and a round map that turns with you, and warns you as soon as you face the wrong way. Walk into a wrong corridor, and you get a new way from there. On a laptop, the arrow keys do the walking.
+- **Live guidance, like a car navigation for corridors.** The phone counts your steps and feels your turns. It says "in 10 m turn left", shows the corridor in 3D and a round map that turns with you, and warns you as soon as you face the wrong way. Walk into a wrong corridor, and you get a new way from there. If the position is a little off, tap "I am here" and pick the number on the nearest door. On a laptop, the arrow keys do the walking.
 - **Or one big step at a time,** in Hindi or English, read aloud, with a 3D view of the corridor you should see, door numbers and signs included.
 - **Works without internet** after the first visit: map, search, routes and simple messages run on the phone.
 
@@ -61,7 +61,7 @@ flowchart LR
 | Corridors, lifts, stairs and links made from them | `public/building.js` |
 | Dijkstra with cold, step-free and closed ways | `public/route.js` |
 | Left, right, turn around | `public/directions.js` |
-| Live guidance: position, steps and turns of the phone, voice | `public/tracker.js`, `public/sensors.js`, `public/live*.js`, `public/voice.js` |
+| Live guidance: position, steps and turns of the phone, voice | `public/tracker.js`, `public/sensors.js`, `public/live*.js`, `public/here.js`, `public/voice.js` |
 | 3D view (Three.js) | `public/scene*.js` |
 | Landing page: the scrolled walk, its timing, fog and lamps | `public/landing.js`, `public/tour.js`, `public/scene-mood.js` |
 | Test with real people, signs against the app | `public/trial*`, `public/free-walk.js`, `api/trials.js` |
@@ -107,14 +107,14 @@ The closest ones we found on GitHub on 20 December 2026. Each does something bet
 | [mediRoute](https://github.com/cipheroot6/mediRoute) | QR code, then the camera (AR) | position, arrows on the real floor, maps from a real floor plan | works on phones without AR, without internet and in Hindi, warns on a wrong turn |
 | [masarak-v2](https://github.com/abdulmajeedalmabadi-lgtm/masarak-v2) | QR code, steps as a hint | joins the queue of the clinic, screens for the staff | guidance without a tap at every turn, closed lifts, Hindi |
 | [PathGrid](https://github.com/mohammad-mutasim-fuad/PathGrid-Accessible-Indoor-Navigation-System) | QR code, then taps | real floor plans, closures with an end date, inbox for the staff | follows the walk live, 3D, sentences and photos of slips |
-| [MyKTAMap](https://github.com/Karmakta91/MyKTAMap) | steps and compass, for underground galleries | learns the step length over many walks, "I am here" while walking | hospital words, Hindi, closed lifts shared between phones |
+| [MyKTAMap](https://github.com/Karmakta91/MyKTAMap) | steps and compass, for underground galleries | learns the step length over many walks | hospital words, Hindi, closed lifts shared between phones |
 
 We read their documents and parts of their code, and did not test them side by side. The warm way indoors is something we did not see in any of them.
 
 ## Limits
 
 - The hospital is made up. A real one needs its own floor plan.
-- GPS does not work indoors, so the app has to be told the start: type it, open a QR link such as `/?at=reception`, or take a photo of a sign. From there it counts steps, learns at the first corner how long they are, and corrects itself at every turn. On a long straight corridor it can be some metres off.
+- GPS does not work indoors, so the app has to be told the start: type it, open a QR link such as `/?at=reception`, or take a photo of a sign. From there it counts steps, learns at the first corner how long they are, and corrects itself at every turn. On a long straight corridor it can be some metres off, until the next turn or one tap on "I am here".
 - Phones cannot feel a lift, so you confirm the new floor with one tap. Walking backwards without turning round is not noticed.
 - Steps and turns are worked out on the phone and are never sent anywhere.
 - A photo of a slip is made smaller on the phone and sent to the AI (Bedrock, today the Claude API) to be read. Wayfinder itself stores no photos and no messages.

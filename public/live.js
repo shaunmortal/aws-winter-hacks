@@ -2,8 +2,8 @@
 // what to do. The person is moved by the steps and turns of the phone ('real'), by buttons and
 // arrow keys on a device without sensors ('pad'), or all by itself to show the way ('demo').
 import {
-  bearingAt, cornerAhead, createLine, edgeOf, endOfShaft, findExit, guideFor, isAtShaft, learnStride, moveTo, standAt,
-  takeStep, turnOf,
+  bearingAt, cornerAhead, createLine, edgeOf, endOfShaft, findExit, guideFor, isAtShaft, learnStride, moveTo, putAt,
+  standAt, takeStep, turnOf,
 } from './tracker.js'
 
 const STEP_METRES = 0.7 // until the first corner shows how long somebody's steps are
@@ -184,6 +184,17 @@ export const createLive = (building, { onFrame, onNode, onExit, onSay, isReady, 
       else drive.rideTo = endOfShaft(me)
       if (drive.kind === 'pad') drive.offset = 180 // people come out of lifts facing south
     },
+    /** The person has read on a door where they are. False: it is not on the way, plan a new one. */
+    putAt: (id) => {
+      me = putAt(me, id)
+      if (drive.kind === 'real') stepMetres = learnStride(stepMetres, me.lesson)
+      drive.rideTo = null
+      if (drive.kind === 'pad' && !me.exit) face()
+      said = NOTHING_SAID
+      keepScreenOn()
+      return !me.exit
+    },
+    spot: () => (me ? me.line.walk.at(me.metres) : null),
     steps: (count) => { if (me) walk(count * stepMetres) },
     setWalking: (isWalking) => { if (drive) drive.isWalking = isWalking },
     turn: (side) => { if (drive) drive.offset += side === 'left' ? -QUARTER : QUARTER },

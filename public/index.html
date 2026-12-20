@@ -121,6 +121,7 @@
       </div>
       <button type="button" id="mini"><span id="mini-map"></span><i></i></button>
       <div id="live-tools">
+        <button type="button" id="here" hidden><svg class="icon"><use href="icons.svg#pin"/></svg><span data-t="here"></span></button>
         <button type="button" id="live-go" class="primary" hidden></button>
         <div id="pad" hidden>
           <button type="button" data-turn="left"><svg class="icon"><use href="icons.svg#left"/></svg></button>
@@ -131,6 +132,15 @@
     </div>
     <p id="legend"></p>
   </section>
+
+  <dialog id="where" aria-labelledby="where-title">
+    <form method="dialog">
+      <h2 id="where-title" tabindex="-1" autofocus></h2>
+      <p id="where-note" class="note"></p>
+      <div id="where-spots"></div>
+      <button id="where-cancel" value=""></button>
+    </form>
+  </dialog>
 
   <main>
     <p id="status" role="status"></p>

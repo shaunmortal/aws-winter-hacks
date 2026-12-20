@@ -1,5 +1,6 @@
 import { BUILDING, closureName } from './building.js'
 import { renderGuide } from './guide.js'
+import { askWhere, spotsNear } from './here.js'
 import { createLanding, renderColdBars } from './landing.js'
 import { createLive } from './live.js'
 import { commonSayings, renderLive, sayingFor } from './live-view.js'
@@ -395,6 +396,7 @@ const showPerson = (view) => {
   miniMap.draw({ floor, path, to: state.to, nameOf, texts: t().labels })
   miniMap.place({ ...spot, bearing })
   renderLive(view, liveNames())
+  $('here').hidden = !['real', 'pad'].includes(view.kind) || !view.isFacing // not on the landing page
 }
 
 const landing = createLanding(BUILDING, {
@@ -639,6 +641,14 @@ $('live-go').onclick = () => {
   $('to').focus()
 }
 $('mini').onclick = () => update({ mode: '3d' })
+$('here').onclick = () => askWhere({
+  spots: spotsNear(BUILDING, live.spot()), t: t(), nameOf,
+  onPick: (id) => {
+    if (!state.live || live.putAt(id)) return
+    sayFirst = `${t().live.newWay} `
+    update(restart({ from: id, status: t().live.newWay }))
+  },
+})
 document.querySelectorAll('[data-turn]').forEach((button) => {
   button.onclick = () => live.turn(button.dataset.turn)
 })
@@ -646,7 +656,7 @@ $('pad-walk').onpointerdown = () => live.setWalking(true)
 ;['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach((name) =>
   $('pad-walk').addEventListener(name, () => live.setWalking(false)))
 const isPadKey = ({ key, target }) =>
-  state.live === 'pad' && ['ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(key) && !target.closest?.('input')
+  state.live === 'pad' && ['ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(key) && !target.closest?.('input, dialog')
 addEventListener('keydown', (event) => {
   if (!isPadKey(event)) return
   event.preventDefault()
